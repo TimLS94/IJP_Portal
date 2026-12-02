@@ -32,11 +32,6 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
-  // isomorphic-dompurify zieht serverseitig jsdom. Wird es von Next gebündelt,
-  // findet Vercels File-Tracing die dynamischen jsdom-Abhängigkeiten nicht und
-  // die Serverless-Funktion crasht zur LAUFZEIT (on-demand gerenderte Stellen →
-  // 500). Externalisieren = natives require aus node_modules, vollständig getract.
-  serverExternalPackages: ["isomorphic-dompurify"],
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "ijp-portal.onrender.com" },
