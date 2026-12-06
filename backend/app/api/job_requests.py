@@ -478,6 +478,8 @@ async def list_job_requests(
     position_type: Optional[PositionType] = None,
     search: Optional[str] = None,
     invite_source: Optional[str] = None,
+    invite_sources: Optional[List[str]] = Query(None, description="Mehrere Partner einschließen (nur diese)"),
+    exclude_sources: Optional[List[str]] = Query(None, description="Mehrere Partner ausschließen"),
     date_from: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     date_to: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     skip: int = Query(0, ge=0),
@@ -501,8 +503,18 @@ async def list_job_requests(
             (Applicant.last_name.ilike(search_term))
         )
 
+    # Partner-Filter: Einzelwert (Legacy), Mehrfach-Einschluss und Ausschluss.
     if invite_source:
         query = query.filter(Applicant.invite_source == invite_source)
+
+    if invite_sources:
+        query = query.filter(Applicant.invite_source.in_(invite_sources))
+
+    if exclude_sources:
+        # Ausgeschlossene Partner raus; Direkt-Bewerber (ohne Quelle) bleiben drin.
+        query = query.filter(
+            (Applicant.invite_source.is_(None)) | (~Applicant.invite_source.in_(exclude_sources))
+        )
 
     if date_from:
         try:
@@ -1237,8 +1249,22 @@ async def export_job_requests_csv(
     requests = query.order_by(JobRequest.created_at.desc()).all()
     
     output = io.StringIO()
+    # UTF-8 BOM, damit Excel Umlaute & kyrillische Zeichen korrekt anzeigt
+    # (sonst wird aus „Mär"/„Киргизия" Buchstabensalat).
+    output.write('﻿')
     writer = csv.writer(output, delimiter=';')
-    
+
+    def _txt(v):
+        """Zwingt Excel, den Wert als Text zu behandeln. Verhindert, dass
+        Telefonnummern (reine Ziffern -> 9,9E+11) oder Hausnummern wie
+        „14/3"/„1/5" automatisch in Zahlen/Datumswerte umgewandelt werden."""
+        if v is None:
+            return ''
+        s = str(v).strip()
+        if not s:
+            return ''
+        return '="' + s.replace('"', '""') + '"'
+
     # Header - Alle Profildaten
     writer.writerow([
         # Auftrag
@@ -1293,14 +1319,14 @@ async def export_job_requests_csv(
             applicant.first_name if applicant else '',
             applicant.last_name if applicant else '',
             user.email if user else '',
-            applicant.phone if applicant else '',
+            _txt(applicant.phone) if applicant else '',
             applicant.date_of_birth.strftime('%d.%m.%Y') if applicant and applicant.date_of_birth else '',
             applicant.place_of_birth if applicant else '',
             applicant.nationality if applicant else '',
             # Adresse
             applicant.street if applicant else '',
-            applicant.house_number if applicant else '',
-            applicant.postal_code if applicant else '',
+            _txt(applicant.house_number) if applicant else '',
+            _txt(applicant.postal_code) if applicant else '',
             applicant.city if applicant else '',
             applicant.country if applicant else '',
             # Stellenart
@@ -1341,7 +1367,7 @@ async def export_job_requests_csv(
     
     return StreamingResponse(
         iter([output.getvalue()]),
-        media_type="text/csv",
+        media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename=ijp_auftraege_{datetime.now().strftime('%Y%m%d_%H%M')}.csv"}
     )
 

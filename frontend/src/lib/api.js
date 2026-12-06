@@ -354,7 +354,7 @@ export const jobRequestsAPI = {
   // Admin
   getStatusOptions: () => api.get('/job-requests/admin/status-options'),
   getInviteSources: () => api.get('/job-requests/admin/invite-sources'),
-  listRequests: (params) => api.get('/job-requests/admin', { params }),
+  listRequests: (params) => api.get('/job-requests/admin', { params, paramsSerializer: { indexes: null } }),
   getRequestDetails: (id) => api.get(`/job-requests/admin/${id}`),
   updateStatus: (id, data) => api.put(`/job-requests/admin/${id}/status`, data),
   assignBetrieb: (id, betriebId) => api.put(`/job-requests/admin/${id}/assign-betrieb`, { betrieb_id: betriebId }),

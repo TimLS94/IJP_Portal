@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { jobRequestsAPI, adminAPI, adminPartnerLinksAPI, contractsAPI, ijpAPI, betriebAccessAPI } from '@/lib/api';
 import toast from 'react-hot-toast';
 import {
@@ -90,7 +90,11 @@ export default function AdminJobRequests() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [positionTypeFilter, setPositionTypeFilter] = useState('');
-  const [inviteSourceFilter, setInviteSourceFilter] = useState('');
+  // Partner-Filter: Mehrfachauswahl mit Modus „nur diese" (include) oder „ausschließen" (exclude).
+  const [partnerMode, setPartnerMode] = useState<'include' | 'exclude'>('include');
+  const [partnerSel, setPartnerSel] = useState<string[]>([]);
+  const [partnerDropdownOpen, setPartnerDropdownOpen] = useState(false);
+  const partnerDropdownRef = useRef<HTMLDivElement>(null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [inviteSources, setInviteSources] = useState<string[]>([]);
@@ -397,7 +401,20 @@ export default function AdminJobRequests() {
 
   useEffect(() => {
     loadRequests();
-  }, [statusFilter, positionTypeFilter, inviteSourceFilter, dateFrom, dateTo, page]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter, positionTypeFilter, partnerMode, partnerSel, dateFrom, dateTo, page]);
+
+  // Partner-Dropdown bei Klick außerhalb schließen.
+  useEffect(() => {
+    if (!partnerDropdownOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (partnerDropdownRef.current && !partnerDropdownRef.current.contains(e.target as Node)) {
+        setPartnerDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onClick);
+    return () => document.removeEventListener('mousedown', onClick);
+  }, [partnerDropdownOpen]);
 
   const loadStatusOptions = async () => {
     try {
@@ -425,7 +442,8 @@ export default function AdminJobRequests() {
         limit,
         ...(statusFilter && { status_filter: statusFilter }),
         ...(positionTypeFilter && { position_type: positionTypeFilter }),
-        ...(inviteSourceFilter && { invite_source: inviteSourceFilter }),
+        ...(partnerSel.length > 0 && partnerMode === 'include' && { invite_sources: partnerSel }),
+        ...(partnerSel.length > 0 && partnerMode === 'exclude' && { exclude_sources: partnerSel }),
         ...(dateFrom && { date_from: dateFrom }),
         ...(dateTo && { date_to: dateTo }),
         ...(search && { search })
@@ -656,25 +674,77 @@ export default function AdminJobRequests() {
 
         {/* Zeile 2: Partner + Datum */}
         <div className="grid md:grid-cols-4 gap-4 pt-3 border-t border-gray-100">
-          {/* Partner-Dropdown */}
+          {/* Partner-Mehrfachauswahl (einschließen / ausschließen) */}
           <div>
             <label className="text-xs text-gray-500 block mb-1">Partner</label>
-            <div className="relative">
-              <select
-                className="input-styled appearance-none pr-10"
-                value={inviteSourceFilter}
-                onChange={(e) => { setInviteSourceFilter(e.target.value); setPage(0); }}
+            <div className="relative" ref={partnerDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setPartnerDropdownOpen((v) => !v)}
+                className="input-styled appearance-none pr-10 text-left w-full truncate"
               >
-                <option value="">Alle Partner</option>
-                {inviteSources.map((src) => {
-                  // Partner-Namen anzeigen (via partner_source → name), Wert bleibt die Quelle.
-                  // Fallback: rohe Quelle, falls kein Partner-Link dazu existiert (z.B. manuell gesetzt).
-                  const link = partnerLinks.find((l) => l.partner_source === src);
-                  const label = link && link.name && link.name !== src ? `${link.name} (${src})` : src;
-                  return <option key={src} value={src}>{label}</option>;
-                })}
-              </select>
+                {partnerSel.length === 0
+                  ? 'Alle Partner'
+                  : `${partnerMode === 'exclude' ? 'Ausgeschlossen' : 'Nur'}: ${partnerSel.length} Partner`}
+              </button>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+
+              {partnerDropdownOpen && (
+                <div className="absolute z-20 mt-1 w-[320px] max-w-[90vw] bg-white border border-gray-200 rounded-xl shadow-lg p-2">
+                  {/* Modus-Umschalter */}
+                  <div className="flex rounded-lg bg-gray-100 p-0.5 mb-2 text-xs font-medium">
+                    <button
+                      type="button"
+                      onClick={() => { setPartnerMode('include'); setPage(0); }}
+                      className={`flex-1 px-2 py-1.5 rounded-md transition-colors ${partnerMode === 'include' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}
+                    >
+                      Nur diese
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setPartnerMode('exclude'); setPage(0); }}
+                      className={`flex-1 px-2 py-1.5 rounded-md transition-colors ${partnerMode === 'exclude' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}
+                    >
+                      Ausschließen
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between px-1 mb-1">
+                    <span className="text-xs text-gray-400">
+                      {partnerMode === 'exclude' ? 'Diese Partner ausblenden' : 'Nur diese Partner zeigen'}
+                    </span>
+                    {partnerSel.length > 0 && (
+                      <button type="button" onClick={() => { setPartnerSel([]); setPage(0); }}
+                        className="text-xs text-blue-600 hover:underline">Leeren</button>
+                    )}
+                  </div>
+
+                  <div className="max-h-64 overflow-y-auto">
+                    {inviteSources.length === 0 && (
+                      <p className="text-sm text-gray-400 px-2 py-3 text-center">Keine Partner vorhanden</p>
+                    )}
+                    {inviteSources.map((src) => {
+                      const link = partnerLinks.find((l) => l.partner_source === src);
+                      const label = link && link.name && link.name !== src ? `${link.name} (${src})` : src;
+                      const checked = partnerSel.includes(src);
+                      return (
+                        <label key={src} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 cursor-pointer text-sm">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-blue-600 shrink-0"
+                            checked={checked}
+                            onChange={(e) => {
+                              setPartnerSel((prev) => e.target.checked ? [...prev, src] : prev.filter((s) => s !== src));
+                              setPage(0);
+                            }}
+                          />
+                          <span className="truncate">{label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -701,10 +771,10 @@ export default function AdminJobRequests() {
           </div>
 
           {/* Reset */}
-          {(inviteSourceFilter || dateFrom || dateTo) && (
+          {(partnerSel.length > 0 || dateFrom || dateTo) && (
             <div className="flex items-end">
               <button
-                onClick={() => { setInviteSourceFilter(''); setDateFrom(''); setDateTo(''); setPage(0); }}
+                onClick={() => { setPartnerSel([]); setDateFrom(''); setDateTo(''); setPage(0); }}
                 className="text-sm text-gray-500 hover:text-gray-700 underline"
               >
                 Datum/Partner zurücksetzen
@@ -714,7 +784,7 @@ export default function AdminJobRequests() {
         </div>
 
         {/* Aktive Filter Chips */}
-        {(statusFilter || positionTypeFilter || inviteSourceFilter || dateFrom || dateTo) && (
+        {(statusFilter || positionTypeFilter || partnerSel.length > 0 || dateFrom || dateTo) && (
           <div className="flex items-center gap-2 flex-wrap pt-3 border-t border-gray-100">
             <Filter className="h-4 w-4 text-gray-500 shrink-0" />
             <span className="text-sm text-gray-500">Aktive Filter:</span>
@@ -730,12 +800,16 @@ export default function AdminJobRequests() {
                 <button onClick={() => setStatusFilter('')} className="ml-1 hover:text-purple-600">×</button>
               </span>
             )}
-            {inviteSourceFilter && (
-              <span className="px-2 py-1 bg-green-100 text-green-800 rounded-full text-sm">
-                Partner: {inviteSourceFilter}
-                <button onClick={() => setInviteSourceFilter('')} className="ml-1 hover:text-green-600">×</button>
-              </span>
-            )}
+            {partnerSel.map((src) => {
+              const link = partnerLinks.find((l) => l.partner_source === src);
+              const label = link && link.name && link.name !== src ? link.name : src;
+              return (
+                <span key={src} className={`px-2 py-1 rounded-full text-sm ${partnerMode === 'exclude' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+                  {partnerMode === 'exclude' ? '⊘ ' : ''}{label}
+                  <button onClick={() => { setPartnerSel((prev) => prev.filter((s) => s !== src)); setPage(0); }} className="ml-1 hover:opacity-70">×</button>
+                </span>
+              );
+            })}
             {(dateFrom || dateTo) && (
               <span className="px-2 py-1 bg-orange-100 text-orange-800 rounded-full text-sm">
                 {dateFrom && dateTo ? `${dateFrom} – ${dateTo}` : dateFrom ? `ab ${dateFrom}` : `bis ${dateTo}`}
@@ -743,7 +817,7 @@ export default function AdminJobRequests() {
               </span>
             )}
             <button
-              onClick={() => { setStatusFilter(''); setPositionTypeFilter(''); setInviteSourceFilter(''); setDateFrom(''); setDateTo(''); }}
+              onClick={() => { setStatusFilter(''); setPositionTypeFilter(''); setPartnerSel([]); setDateFrom(''); setDateTo(''); }}
               className="text-sm text-gray-500 hover:text-gray-700 ml-2"
             >
               Alle zurücksetzen
