@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import { partnerAPI } from "@/lib/api";
 import {
   CheckCircle2, XCircle, Clock, Users, FileText,
@@ -9,6 +10,10 @@ import {
   ClipboardList, Shield, Lock, Calendar, Plus, Trash2, Pencil, Save, X, Upload,
   Search, Download
 } from "lucide-react";
+import {
+  PartnerLang, PartnerLangProvider, usePartnerT, makePartnerT,
+  dateLocale, posLabel,
+} from "./i18n";
 
 interface DocCheck {
   type: string;
@@ -97,6 +102,27 @@ const statusColors: Record<string, string> = {
   gray: "bg-gray-100 text-gray-800 border-gray-200",
 };
 
+// DE/EN-Sprachumschalter (seitenlokal).
+function LangToggle({ lang, setLang }: { lang: PartnerLang; setLang: (l: PartnerLang) => void }) {
+  return (
+    <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden text-xs font-semibold">
+      {(["de", "en"] as PartnerLang[]).map((l) => (
+        <button
+          key={l}
+          type="button"
+          onClick={() => setLang(l)}
+          className={`px-2.5 py-1 transition-colors ${
+            lang === l ? "bg-blue-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"
+          }`}
+          aria-pressed={lang === l}
+        >
+          {l.toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function DocBadge({ doc }: { doc: DocCheck }) {
   return (
     <span
@@ -117,6 +143,7 @@ function DocBadge({ doc }: { doc: DocCheck }) {
 }
 
 function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry: ApplicantEntry; onFillProfile: (id: number) => void; canEditStudents?: boolean; token: string }) {
+  const { t, lang } = usePartnerT();
   const [expanded, setExpanded] = useState(false);
 
   // Von IJP für den Partner bereitgestellte Unterlagen herunterladen.
@@ -131,12 +158,12 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch { alert("Dokument konnte nicht geladen werden."); }
+    } catch { alert(t("docLoadFailed")); }
   };
 
   const formatDate = (d: string | null) => {
     if (!d) return "–";
-    return new Date(d).toLocaleDateString("de-DE", {
+    return new Date(d).toLocaleDateString(dateLocale(lang), {
       day: "2-digit", month: "2-digit", year: "numeric",
     });
   };
@@ -157,7 +184,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
             <p className="text-xs text-gray-500 truncate" title={entry.email}>{entry.email}</p>
           )}
           {entry.position_type_label && (
-            <p className="text-xs text-gray-500">{entry.position_type_label}</p>
+            <p className="text-xs text-gray-500">{posLabel(t, entry.position_type, entry.position_type_label)}</p>
           )}
           {entry.editable_by_partner ? (
             <button
@@ -165,13 +192,13 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
               onClick={(e) => { e.stopPropagation(); onFillProfile(entry.applicant_id); }}
               className="mt-1 text-xs text-blue-600 hover:underline font-medium"
             >
-              Profil & Dokumente ausfüllen →
+              {t("fillProfile")}
             </button>
           ) : (
             <p className="mt-1 text-xs text-gray-400">
               {canEditStudents === false
-                ? "Bearbeiten für diesen Link nicht freigegeben (IJP kontaktieren)."
-                : "🔒 Student hat ein eigenes Passwort – Bearbeitung durch IJP freischaltbar."}
+                ? t("editNotEnabled")
+                : t("hasOwnPassword")}
             </p>
           )}
         </div>
@@ -180,7 +207,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
         <div className="w-44 shrink-0">
           {entry.has_job_request ? (
             <div>
-              <p className="text-xs text-gray-500">IJP beauftragt am</p>
+              <p className="text-xs text-gray-500">{t("commissionedOn")}</p>
               <p className="text-sm font-medium text-gray-800">
                 {formatDate(entry.job_request_created_at)}
               </p>
@@ -188,7 +215,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
           ) : (
             <span className="inline-flex items-center gap-1 text-xs text-gray-400 bg-gray-100 px-2 py-1 rounded-full">
               <Clock className="h-3 w-3" />
-              Noch nicht beauftragt
+              {t("notCommissioned")}
             </span>
           )}
         </div>
@@ -212,7 +239,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
         <div className="flex-1">
           <div className="flex items-center gap-2">
             {entry.docs_required_total === 0 ? (
-              <span className="text-xs text-gray-400">Keine Anforderungen</span>
+              <span className="text-xs text-gray-400">{t("noRequirements")}</span>
             ) : (
               <>
                 <div className="flex-1 max-w-32 h-2 bg-gray-200 rounded-full overflow-hidden">
@@ -226,7 +253,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
                   />
                 </div>
                 <span className="text-xs text-gray-600 whitespace-nowrap">
-                  {entry.docs_required_uploaded}/{entry.docs_required_total} Pflicht
+                  {t("requiredShort", { done: entry.docs_required_uploaded, total: entry.docs_required_total })}
                 </span>
                 {entry.docs_complete ? (
                   <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
@@ -238,7 +265,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
             {entry.shared_documents && entry.shared_documents.length > 0 && (
               <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2 py-0.5 whitespace-nowrap">
                 <Download className="h-3 w-3" />
-                {entry.shared_documents.length} von IJP
+                {t("fromIjp", { count: entry.shared_documents.length })}
               </span>
             )}
           </div>
@@ -255,7 +282,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
         <div className="border-t border-gray-100 bg-gray-50 p-4">
           {entry.doc_checklist_required.length > 0 && (
             <div className="mb-3">
-              <p className="text-xs font-semibold text-gray-600 mb-2">Pflichtdokumente</p>
+              <p className="text-xs font-semibold text-gray-600 mb-2">{t("requiredDocuments")}</p>
               <div className="flex flex-wrap gap-2">
                 {entry.doc_checklist_required.map((doc) => (
                   <DocBadge key={doc.type} doc={doc} />
@@ -265,7 +292,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
           )}
           {entry.doc_checklist_optional.length > 0 && (
             <div>
-              <p className="text-xs font-semibold text-gray-600 mb-2">Optionale Dokumente</p>
+              <p className="text-xs font-semibold text-gray-600 mb-2">{t("optionalDocuments")}</p>
               <div className="flex flex-wrap gap-2">
                 {entry.doc_checklist_optional.map((doc) => (
                   <DocBadge key={doc.type} doc={doc} />
@@ -276,14 +303,14 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
           {entry.doc_checklist_required.length === 0 &&
             entry.doc_checklist_optional.length === 0 && (
               <p className="text-sm text-gray-400">
-                Keine Dokumentenanforderungen (Stellenart nicht gesetzt)
+                {t("noDocRequirements")}
               </p>
             )}
 
           {/* Von IJP bereitgestellte Unterlagen (Download) */}
           {entry.shared_documents && entry.shared_documents.length > 0 && (
             <div className="mt-4 pt-4 border-t border-gray-100">
-              <p className="text-xs font-semibold text-gray-600 mb-2">📄 Von IJP bereitgestellte Unterlagen</p>
+              <p className="text-xs font-semibold text-gray-600 mb-2">{t("ijpProvidedDocs")}</p>
               <div className="space-y-1.5">
                 {entry.shared_documents.map((doc) => (
                   <div key={doc.id} className="flex items-center justify-between gap-2 p-2 bg-blue-50 border border-blue-100 rounded-lg">
@@ -296,7 +323,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
                       onClick={() => downloadSharedDoc(doc)}
                       className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 px-2.5 py-1.5 rounded-lg"
                     >
-                      Herunterladen
+                      {t("download")}
                     </button>
                   </div>
                 ))}
@@ -313,6 +340,7 @@ const LANG_LEVELS = ["", "A1", "A2", "B1", "B2", "C1", "C2", "Muttersprache"];
 const EMPTY_CAND = { first_name: "", last_name: "", german_level: "", english_level: "", notes: "", interview_done: false, interview_date: "" };
 
 function InterviewCandidatesSection({ token }: { token: string }) {
+  const { t, lang } = usePartnerT();
   const [list, setList] = useState<InterviewCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -320,6 +348,9 @@ function InterviewCandidatesSection({ token }: { token: string }) {
   const [editId, setEditId] = useState<number | null>(null);
   const [form, setForm] = useState({ ...EMPTY_CAND });
   const [cvFile, setCvFile] = useState<File | null>(null);
+
+  // Sprachniveau-Label (Wert bleibt unverändert, nur Anzeige übersetzt).
+  const lvl = (l: string) => (l === "Muttersprache" ? t("native") : l);
 
   const load = useCallback(async () => {
     try {
@@ -338,7 +369,7 @@ function InterviewCandidatesSection({ token }: { token: string }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.first_name.trim() || !form.last_name.trim()) { alert("Vor- und Nachname erforderlich"); return; }
+    if (!form.first_name.trim() || !form.last_name.trim()) { alert(t("nameRequired")); return; }
     setSaving(true);
     try {
       const payload = { ...form, interview_date: form.interview_date || "" };
@@ -352,7 +383,7 @@ function InterviewCandidatesSection({ token }: { token: string }) {
       resetForm();
       load();
     } catch (err: unknown) {
-      alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Konnte nicht gespeichert werden.");
+      alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("couldNotSave"));
     } finally {
       setSaving(false);
     }
@@ -364,19 +395,19 @@ function InterviewCandidatesSection({ token }: { token: string }) {
       const url = URL.createObjectURL(res.data);
       window.open(url, "_blank");
       setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch { alert("Lebenslauf konnte nicht geladen werden."); }
+    } catch { alert(t("cvLoadFailed")); }
   };
 
   const uploadCvFor = async (id: number, file: File) => {
-    if (!file.name.toLowerCase().endsWith(".pdf")) { alert("Nur PDF-Dateien sind erlaubt."); return; }
+    if (!file.name.toLowerCase().endsWith(".pdf")) { alert(t("onlyPdf")); return; }
     const fd = new FormData();
     fd.append("file", file);
     try { await partnerAPI.uploadInterviewCandidateCv(token, id, fd); load(); }
-    catch (err: unknown) { alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Upload fehlgeschlagen."); }
+    catch (err: unknown) { alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("uploadFailed")); }
   };
 
   const removeCv = async (id: number) => {
-    if (!confirm("Lebenslauf entfernen?")) return;
+    if (!confirm(t("removeCvConfirm"))) return;
     try { await partnerAPI.deleteInterviewCandidateCv(token, id); load(); } catch { /* ignore */ }
   };
 
@@ -402,71 +433,71 @@ function InterviewCandidatesSection({ token }: { token: string }) {
   };
 
   const remove = async (c: InterviewCandidate) => {
-    if (!confirm(`Kandidat "${c.first_name} ${c.last_name}" wirklich löschen?`)) return;
+    if (!confirm(t("deleteCandidateConfirm", { name: `${c.first_name} ${c.last_name}` }))) return;
     try { await partnerAPI.deleteInterviewCandidate(token, c.id); load(); } catch { /* ignore */ }
   };
 
-  const fmt = (d?: string | null) => d ? new Date(d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+  const fmt = (d?: string | null) => d ? new Date(d).toLocaleDateString(dateLocale(lang), { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4 mb-6">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <p className="font-semibold text-gray-900 flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-blue-600" /> Kandidaten für Bewerbungsgespräche
+            <Calendar className="h-5 w-5 text-blue-600" /> {t("interviewTitle")}
           </p>
           <p className="text-sm text-gray-500 mt-0.5">
-            Lege Kandidaten für Vorstellungsgespräche an: Name, Sprachkenntnisse und Notizen. Markiere, ob das Gespräch durchgeführt wurde.
+            {t("interviewSubtitle")}
           </p>
         </div>
         <button type="button" onClick={() => (showForm ? resetForm() : setShowForm(true))}
           className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 shrink-0 inline-flex items-center gap-2">
-          {showForm ? <><X className="h-4 w-4" /> Schließen</> : <><Plus className="h-4 w-4" /> Kandidat hinzufügen</>}
+          {showForm ? <><X className="h-4 w-4" /> {t("close")}</> : <><Plus className="h-4 w-4" /> {t("addCandidate")}</>}
         </button>
       </div>
 
       {showForm && (
         <form onSubmit={submit} className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-gray-100 pt-4">
-          <input required placeholder="Vorname" value={form.first_name}
+          <input required placeholder={t("firstName")} value={form.first_name}
             onChange={(e) => setForm({ ...form, first_name: e.target.value })}
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-          <input required placeholder="Name" value={form.last_name}
+          <input required placeholder={t("lastName")} value={form.last_name}
             onChange={(e) => setForm({ ...form, last_name: e.target.value })}
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
           <select value={form.german_level} onChange={(e) => setForm({ ...form, german_level: e.target.value })}
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-            {LANG_LEVELS.map((l) => <option key={l} value={l}>{l ? `Deutsch: ${l}` : "Deutsch: — keine Angabe —"}</option>)}
+            {LANG_LEVELS.map((l) => <option key={l} value={l}>{l ? `${t("german")}: ${lvl(l)}` : `${t("german")}: ${t("notSpecified")}`}</option>)}
           </select>
           <select value={form.english_level} onChange={(e) => setForm({ ...form, english_level: e.target.value })}
             className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
-            {LANG_LEVELS.map((l) => <option key={l} value={l}>{l ? `Englisch: ${l}` : "Englisch: — keine Angabe —"}</option>)}
+            {LANG_LEVELS.map((l) => <option key={l} value={l}>{l ? `${t("english")}: ${lvl(l)}` : `${t("english")}: ${t("notSpecified")}`}</option>)}
           </select>
-          <textarea placeholder="Notizen" rows={2} value={form.notes}
+          <textarea placeholder={t("notes")} rows={2} value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             className="sm:col-span-2 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
           <label className="flex items-center gap-2 text-sm text-gray-700">
             <input type="checkbox" className="h-4 w-4" checked={form.interview_done}
               onChange={(e) => setForm({ ...form, interview_done: e.target.checked })} />
-            Gespräch durchgeführt
+            {t("interviewDone")}
           </label>
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Datum des Gesprächs</label>
+            <label className="text-xs text-gray-500 block mb-1">{t("interviewDate")}</label>
             <input type="date" value={form.interview_date}
               onChange={(e) => setForm({ ...form, interview_date: e.target.value })}
               className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
           </div>
           <div className="sm:col-span-2">
-            <label className="text-xs text-gray-500 block mb-1">Lebenslauf (PDF, optional)</label>
+            <label className="text-xs text-gray-500 block mb-1">{t("cvOptional")}</label>
             <input type="file" accept="application/pdf"
               onChange={(e) => setCvFile(e.target.files?.[0] || null)}
               className="block text-sm text-gray-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200" />
-            {cvFile && <p className="text-xs text-gray-500 mt-1">Ausgewählt: {cvFile.name}</p>}
+            {cvFile && <p className="text-xs text-gray-500 mt-1">{t("selectedFile", { name: cvFile.name })}</p>}
           </div>
           <div className="sm:col-span-2">
             <button type="submit" disabled={saving}
               className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-2">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {editId ? "Speichern" : "Kandidat anlegen"}
+              {editId ? t("save") : t("createCandidate")}
             </button>
           </div>
         </form>
@@ -477,7 +508,7 @@ function InterviewCandidatesSection({ token }: { token: string }) {
         {loading ? (
           <div className="flex justify-center py-6"><Loader2 className="h-6 w-6 text-blue-600 animate-spin" /></div>
         ) : list.length === 0 ? (
-          <p className="text-sm text-gray-400 py-2">Noch keine Kandidaten angelegt.</p>
+          <p className="text-sm text-gray-400 py-2">{t("noCandidates")}</p>
         ) : (
           <div className="space-y-2">
             {list.map((c) => (
@@ -487,32 +518,32 @@ function InterviewCandidatesSection({ token }: { token: string }) {
                     <p className="font-semibold text-gray-900">{c.first_name} {c.last_name}</p>
                     {c.interview_done ? (
                       <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Durchgeführt{c.interview_date ? ` am ${fmt(c.interview_date)}` : ""}
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {c.interview_date ? t("doneOn", { date: fmt(c.interview_date) }) : t("done")}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">
-                        <Clock className="h-3.5 w-3.5" /> Offen
+                        <Clock className="h-3.5 w-3.5" /> {t("open")}
                       </span>
                     )}
                   </div>
                   <div className="flex gap-4 mt-0.5 text-xs text-gray-500">
-                    <span>Deutsch: <strong>{c.german_level || "–"}</strong></span>
-                    <span>Englisch: <strong>{c.english_level || "–"}</strong></span>
+                    <span>{t("german")}: <strong>{c.german_level ? lvl(c.german_level) : "–"}</strong></span>
+                    <span>{t("english")}: <strong>{c.english_level ? lvl(c.english_level) : "–"}</strong></span>
                   </div>
                   {c.notes && <p className="text-xs text-gray-500 mt-1 whitespace-pre-wrap">{c.notes}</p>}
                   <div className="mt-1.5">
                     {c.has_cv ? (
                       <span className="inline-flex items-center gap-3 text-xs">
                         <button onClick={() => openCv(c.id)} className="text-blue-600 hover:underline inline-flex items-center gap-1">
-                          <FileText className="h-3.5 w-3.5" /> Lebenslauf ansehen
+                          <FileText className="h-3.5 w-3.5" /> {t("viewCv")}
                         </button>
-                        <button onClick={() => removeCv(c.id)} className="text-red-400 hover:text-red-600 inline-flex items-center gap-1" title="Lebenslauf entfernen">
-                          <X className="h-3 w-3" /> entfernen
+                        <button onClick={() => removeCv(c.id)} className="text-red-400 hover:text-red-600 inline-flex items-center gap-1" title={t("removeCvConfirm")}>
+                          <X className="h-3 w-3" /> {t("removeShort")}
                         </button>
                       </span>
                     ) : (
                       <label className="inline-flex items-center gap-1 text-xs text-gray-500 hover:text-blue-700 cursor-pointer">
-                        <Upload className="h-3.5 w-3.5" /> Lebenslauf (PDF) anhängen
+                        <Upload className="h-3.5 w-3.5" /> {t("attachCv")}
                         <input type="file" accept="application/pdf" className="hidden"
                           onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadCvFor(c.id, f); e.target.value = ""; }} />
                       </label>
@@ -520,14 +551,14 @@ function InterviewCandidatesSection({ token }: { token: string }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  <button onClick={() => toggleDone(c)} title={c.interview_done ? "Als offen markieren" : "Als durchgeführt markieren"}
+                  <button onClick={() => toggleDone(c)} title={c.interview_done ? t("markOpen") : t("markDone")}
                     className={`p-1.5 rounded-lg ${c.interview_done ? "text-green-600 hover:bg-green-50" : "text-gray-400 hover:bg-gray-100"}`}>
                     <CheckCircle2 className="h-4 w-4" />
                   </button>
-                  <button onClick={() => startEdit(c)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100" title="Bearbeiten">
+                  <button onClick={() => startEdit(c)} className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100" title={t("edit")}>
                     <Pencil className="h-4 w-4" />
                   </button>
-                  <button onClick={() => remove(c)} className="p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50" title="Löschen">
+                  <button onClick={() => remove(c)} className="p-1.5 rounded-lg text-red-400 hover:text-red-600 hover:bg-red-50" title={t("del")}>
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
@@ -542,9 +573,21 @@ function InterviewCandidatesSection({ token }: { token: string }) {
 
 export default function PartnerViewPage() {
   const { token } = useParams<{ token: string }>();
+  const { i18n } = useTranslation();
   const [data, setData] = useState<PartnerData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Seitenlokale Sprache (DE/EN) mit Umschalter; Default aus der App-Sprache.
+  const [lang, setLang] = useState<PartnerLang>("de");
+  useEffect(() => {
+    try {
+      const l = (i18n.language || "").toLowerCase();
+      setLang(l.startsWith("en") ? "en" : "de");
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const t = useMemo(() => makePartnerT(lang), [lang]);
 
   // Passwortschutz (vom Admin pro Link gesetzt)
   const [needPassword, setNeedPassword] = useState(false);
@@ -586,7 +629,7 @@ export default function PartnerViewPage() {
   // nur noch die URL des bereits offenen Tabs gesetzt.
   const addStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!consent) { alert("Bitte die Einwilligung des Studenten zur Datenübermittlung an IJP bestätigen."); return; }
+    if (!consent) { alert(t("consentRequired")); return; }
     const tab = window.open("about:blank", "_blank");
     setSaving(true);
     try {
@@ -602,7 +645,7 @@ export default function PartnerViewPage() {
       }
     } catch (err: unknown) {
       if (tab) tab.close();
-      alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Konnte nicht gespeichert werden.");
+      alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("couldNotSave"));
     } finally {
       setSaving(false);
     }
@@ -615,7 +658,7 @@ export default function PartnerViewPage() {
       if (tab) tab.location.href = profileSessionUrl(res.data.access_token, res.data.user);
     } catch (err: unknown) {
       if (tab) tab.close();
-      alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Profil konnte nicht geöffnet werden.");
+      alert((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || t("profileOpenFailed"));
     }
   };
 
@@ -630,13 +673,13 @@ export default function PartnerViewPage() {
         setError(null);
       } catch (err: unknown) {
         const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 404) setError("Dieser Link existiert nicht.");
-        else if (status === 403) setError("Dieser Link wurde deaktiviert. Bitte wende dich an IJP.");
+        if (status === 404) setError("__errLinkNotFound__");
+        else if (status === 403) setError("__errLinkDisabled__");
         else if (status === 401) {
           // Passwort fehlt/abgelaufen -> Gate zeigen
           try { window.sessionStorage.removeItem(`partner_token_${token}`); } catch { /* ignore */ }
           setNeedPassword(true);
-        } else setError("Fehler beim Laden der Daten.");
+        } else setError("__errLoad__");
       } finally {
         setLoading(false);
         setFiltering(false);
@@ -651,7 +694,7 @@ export default function PartnerViewPage() {
       try {
         const res = await partnerAPI.getMeta(token);
         setMetaName(res.data?.partner_name || null);
-        if (res.data?.is_active === false) { setError("Dieser Link wurde deaktiviert. Bitte wende dich an IJP."); setLoading(false); return; }
+        if (res.data?.is_active === false) { setError("__errLinkDisabled__"); setLoading(false); return; }
         let hasToken = false;
         try { hasToken = !!window.sessionStorage.getItem(`partner_token_${token}`); } catch { /* ignore */ }
         if (res.data?.requires_password && !hasToken) {
@@ -662,8 +705,8 @@ export default function PartnerViewPage() {
         fetchData();
       } catch (err: unknown) {
         const status = (err as { response?: { status?: number } })?.response?.status;
-        if (status === 404) setError("Dieser Link existiert nicht.");
-        else setError("Fehler beim Laden der Daten.");
+        if (status === 404) setError("__errLinkNotFound__");
+        else setError("__errLoad__");
         setLoading(false);
       }
     })();
@@ -681,7 +724,7 @@ export default function PartnerViewPage() {
       fetchData();
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      alert(status === 403 ? "Falsches Passwort." : "Login fehlgeschlagen.");
+      alert(status === 403 ? t("wrongPassword") : t("loginFailed"));
     } finally {
       setLoggingIn(false);
     }
@@ -698,6 +741,15 @@ export default function PartnerViewPage() {
     setDateTo("");
     setFiltering(true);
     fetchData();
+  };
+
+  // Fehler-Codes -> übersetzte Meldung.
+  const errorText = (code: string | null): string => {
+    if (!code) return "";
+    if (code === "__errLinkNotFound__") return t("errLinkNotFound");
+    if (code === "__errLinkDisabled__") return t("errLinkDisabled");
+    if (code === "__errLoad__") return t("errLoad");
+    return code;
   };
 
   // ── Tabellensuche + Filter (clientseitig) ───────────────────────────────
@@ -738,7 +790,8 @@ export default function PartnerViewPage() {
     setSearch(""); setStatusFilter("all"); setPosFilter("all"); setDocsFilter("all"); setIjpDocsOnly(false);
   };
 
-  // CSV-Export (clientseitig, berücksichtigt Suche + Filter; inkl. Status)
+  // CSV-Export (clientseitig, berücksichtigt Suche + Filter; inkl. Status).
+  // Hinweis: Spaltenüberschriften bleiben bewusst deutsch (Datei-Artefakt).
   const exportCsv = () => {
     const header = [
       "Vorname", "Nachname", "E-Mail", "Geschlecht", "Adresse", "Stellenart",
@@ -777,7 +830,8 @@ export default function PartnerViewPage() {
   };
 
   // Werks-Export (clientseitig): feste Spaltenvorlage für die Werks-/Studentenliste.
-  // Felder, die (noch) nicht im Profil erfasst werden, bleiben leer.
+  // Spaltenüberschriften bleiben deutsch (feste Arbeitgeber-Vorlage). Felder, die
+  // (noch) nicht im Profil erfasst werden, bleiben leer.
   const exportWerkCsv = () => {
     const header = [
       "Nr.", "Anrede", "Nachname", "Vorname", "Geb.Datum", "Geburtsort",
@@ -837,7 +891,7 @@ export default function PartnerViewPage() {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status;
-      alert(status === 404 ? "Es sind noch keine Unterlagen von IJP bereitgestellt." : "Export fehlgeschlagen.");
+      alert(status === 404 ? t("exportNoDocs") : t("exportFailed"));
     } finally {
       setExportingZip(false);
     }
@@ -847,22 +901,25 @@ export default function PartnerViewPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
         <form onSubmit={handlePartnerLogin} className="bg-white rounded-2xl border border-gray-200 p-6 w-full max-w-sm">
+          <div className="flex justify-end mb-2">
+            <LangToggle lang={lang} setLang={setLang} />
+          </div>
           <div className="text-center mb-4">
             <Lock className="h-10 w-10 text-blue-600 mx-auto mb-2" />
-            <h1 className="text-xl font-bold text-gray-900">{metaName || "Partner-Zugang"}</h1>
-            <p className="text-sm text-gray-500 mt-1">Dieser Link ist passwortgeschützt. Bitte gib das Passwort ein, das du von IJP erhalten hast.</p>
+            <h1 className="text-xl font-bold text-gray-900">{metaName || t("passwordGateTitle")}</h1>
+            <p className="text-sm text-gray-500 mt-1">{t("passwordGateHint")}</p>
           </div>
           <input
             type="password"
             value={pwInput}
             onChange={(e) => setPwInput(e.target.value)}
-            placeholder="Passwort"
+            placeholder={t("passwordPlaceholder")}
             autoFocus
             className="w-full border border-gray-300 rounded-lg px-3 py-2 mb-3"
           />
           <button type="submit" disabled={loggingIn || !pwInput}
             className="w-full bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 inline-flex items-center justify-center gap-2">
-            {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Zugang öffnen
+            {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {t("openAccess")}
           </button>
         </form>
       </div>
@@ -874,7 +931,7 @@ export default function PartnerViewPage() {
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
           <Loader2 className="h-12 w-12 text-blue-600 animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Lade Bewerberdaten…</p>
+          <p className="text-gray-600">{t("loadingApplicants")}</p>
         </div>
       </div>
     );
@@ -885,8 +942,8 @@ export default function PartnerViewPage() {
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center max-w-md px-4">
           <AlertCircle className="h-16 w-16 text-red-400 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Zugriff nicht möglich</h1>
-          <p className="text-gray-600">{error}</p>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{t("accessNotPossible")}</h1>
+          <p className="text-gray-600">{errorText(error)}</p>
         </div>
       </div>
     );
@@ -895,6 +952,7 @@ export default function PartnerViewPage() {
   if (!data) return null;
 
   return (
+    <PartnerLangProvider value={{ lang, t }}>
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b border-gray-200 shadow-sm">
@@ -903,16 +961,17 @@ export default function PartnerViewPage() {
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <Shield className="h-5 w-5 text-blue-600" />
-                <span className="text-sm text-blue-600 font-medium">Partner-Ansicht</span>
+                <span className="text-sm text-blue-600 font-medium">{t("partnerView")}</span>
               </div>
               <h1 className="text-3xl font-bold text-gray-900">{data.partner_name}</h1>
               <p className="text-gray-500 mt-1">
-                Übersicht Ihrer Bewerber bei IJP International Job Placement
+                {t("overviewSubtitle")}
               </p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-xs text-gray-400">
-                Stand: {new Date().toLocaleDateString("de-DE")}
+              <LangToggle lang={lang} setLang={setLang} />
+              <p className="text-xs text-gray-400 mt-2">
+                {t("asOf", { date: new Date().toLocaleDateString(dateLocale(lang)) })}
               </p>
             </div>
           </div>
@@ -924,21 +983,21 @@ export default function PartnerViewPage() {
                 <Users className="h-5 w-5 text-gray-400" />
               </div>
               <p className="text-3xl font-bold text-gray-900">{data.total_applicants}</p>
-              <p className="text-sm text-gray-500 mt-0.5">Bewerber gesamt</p>
+              <p className="text-sm text-gray-500 mt-0.5">{t("totalApplicants")}</p>
             </div>
             <div className="bg-blue-50 rounded-xl p-4 text-center border border-blue-100">
               <div className="flex items-center justify-center gap-2 mb-1">
                 <ClipboardList className="h-5 w-5 text-blue-400" />
               </div>
               <p className="text-3xl font-bold text-blue-700">{data.commissioned_count}</p>
-              <p className="text-sm text-blue-600 mt-0.5">IJP beauftragt</p>
+              <p className="text-sm text-blue-600 mt-0.5">{t("commissioned")}</p>
             </div>
             <div className="bg-green-50 rounded-xl p-4 text-center border border-green-100">
               <div className="flex items-center justify-center gap-2 mb-1">
                 <FileText className="h-5 w-5 text-green-400" />
               </div>
               <p className="text-3xl font-bold text-green-700">{data.docs_complete_count}</p>
-              <p className="text-sm text-green-600 mt-0.5">Dokumente vollständig</p>
+              <p className="text-sm text-green-600 mt-0.5">{t("docsComplete")}</p>
             </div>
           </div>
         </div>
@@ -950,10 +1009,10 @@ export default function PartnerViewPage() {
           <form onSubmit={handleFilter} className="flex items-end gap-4 flex-wrap">
             <div className="flex items-center gap-2 text-sm font-medium text-gray-700 shrink-0">
               <Filter className="h-4 w-4" />
-              IJP-Auftrag Datum:
+              {t("orderDate")}
             </div>
             <div>
-              <label className="text-xs text-gray-500 block mb-1">Von</label>
+              <label className="text-xs text-gray-500 block mb-1">{t("from")}</label>
               <input
                 type="date"
                 className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
@@ -962,7 +1021,7 @@ export default function PartnerViewPage() {
               />
             </div>
             <div>
-              <label className="text-xs text-gray-500 block mb-1">Bis</label>
+              <label className="text-xs text-gray-500 block mb-1">{t("to")}</label>
               <input
                 type="date"
                 className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
@@ -976,7 +1035,7 @@ export default function PartnerViewPage() {
               className="flex items-center gap-2 bg-blue-600 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
             >
               {filtering ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Filter className="h-3.5 w-3.5" />}
-              Filtern
+              {t("filter")}
             </button>
             {(dateFrom || dateTo) && (
               <button
@@ -984,7 +1043,7 @@ export default function PartnerViewPage() {
                 onClick={resetFilter}
                 className="text-sm text-gray-500 hover:text-gray-700 underline"
               >
-                Filter zurücksetzen
+                {t("resetFilter")}
               </button>
             )}
           </form>
@@ -996,10 +1055,10 @@ export default function PartnerViewPage() {
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <p className="font-semibold text-gray-900 flex items-center gap-2">
-                <Users className="h-5 w-5 text-blue-600" /> Studenten selbst eintragen
+                <Users className="h-5 w-5 text-blue-600" /> {t("addStudentsTitle")}
               </p>
               <p className="text-sm text-gray-500 mt-0.5">
-                Name + E-Mail eintragen → danach öffnet sich in einem neuen Tab das <strong>vollständige Profil-Formular inkl. Dokument-Upload</strong> (wie bei der normalen Registrierung), das du für den Studenten ausfüllst. Alternativ kannst du deinen Registrierungs-Link verteilen, damit Studenten sich selbst eintragen. Bereits angelegte Studenten kannst du über „Profil & Dokumente ausfüllen" weiter vervollständigen.
+                {t("addStudentsHintPre")}<strong>{t("addStudentsHintStrong")}</strong>{t("addStudentsHintPost")}
               </p>
             </div>
             <button
@@ -1007,33 +1066,33 @@ export default function PartnerViewPage() {
               onClick={() => setShowAdd((v) => !v)}
               className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 shrink-0"
             >
-              {showAdd ? "Schließen" : "Student hinzufügen"}
+              {showAdd ? t("close") : t("addStudent")}
             </button>
           </div>
 
           {showAdd && (
             <form onSubmit={addStudent} className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input required placeholder="Vorname" value={form.first_name}
+              <input required placeholder={t("firstName")} value={form.first_name}
                 onChange={(e) => setForm({ ...form, first_name: e.target.value })}
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-              <input required placeholder="Nachname" value={form.last_name}
+              <input required placeholder={t("lastName")} value={form.last_name}
                 onChange={(e) => setForm({ ...form, last_name: e.target.value })}
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-              <input required type="email" placeholder="E-Mail-Adresse" value={form.email}
+              <input required type="email" placeholder={t("emailAddress")} value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
-              <input placeholder="Telefon (optional)" value={form.phone}
+              <input placeholder={t("phoneOptional")} value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
               <label className="sm:col-span-2 flex items-start gap-2 text-sm text-gray-700">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4" />
-                <span>Der Student hat der Übermittlung seiner Daten an IJP International Job Placement zugestimmt.</span>
+                <span>{t("studentConsent")}</span>
               </label>
               <div className="sm:col-span-2">
                 <button type="submit" disabled={saving}
                   className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-2">
                   {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Student eintragen
+                  {t("submitStudent")}
                 </button>
               </div>
             </form>
@@ -1050,8 +1109,8 @@ export default function PartnerViewPage() {
             <Users className="h-16 w-16 text-gray-200 mx-auto mb-4" />
             <p className="text-gray-500 text-lg">
               {dateFrom || dateTo
-                ? "Keine Bewerber im gewählten Zeitraum"
-                : "Noch keine Bewerber"}
+                ? t("noApplicantsInPeriod")
+                : t("noApplicantsYet")}
             </p>
           </div>
         ) : (
@@ -1065,14 +1124,14 @@ export default function PartnerViewPage() {
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Suche nach Name oder E-Mail…"
+                    placeholder={t("searchPlaceholder")}
                     className="w-full pl-9 pr-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
                   />
                 </div>
                 <div className="relative">
                   <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
                     className="appearance-none text-sm border border-gray-300 rounded-lg pl-2.5 pr-8 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                    <option value="all">Alle Status</option>
+                    <option value="all">{t("allStatuses")}</option>
                     {statusOptionsList.map(([val, label]) => (
                       <option key={val} value={val}>{label}</option>
                     ))}
@@ -1083,9 +1142,9 @@ export default function PartnerViewPage() {
                   <div className="relative">
                     <select value={posFilter} onChange={(e) => setPosFilter(e.target.value)}
                       className="appearance-none text-sm border border-gray-300 rounded-lg pl-2.5 pr-8 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                      <option value="all">Alle Stellenarten</option>
+                      <option value="all">{t("allJobTypes")}</option>
                       {posOptionsList.map(([val, label]) => (
-                        <option key={val} value={val}>{label}</option>
+                        <option key={val} value={val}>{posLabel(t, val, label)}</option>
                       ))}
                     </select>
                     <ChevronDown className="h-4 w-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1094,19 +1153,19 @@ export default function PartnerViewPage() {
                 <div className="relative">
                   <select value={docsFilter} onChange={(e) => setDocsFilter(e.target.value)}
                     className="appearance-none text-sm border border-gray-300 rounded-lg pl-2.5 pr-8 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
-                    <option value="all">Alle Dokumente</option>
-                    <option value="complete">Dokumente vollständig</option>
-                    <option value="incomplete">Dokumente offen</option>
+                    <option value="all">{t("allDocuments")}</option>
+                    <option value="complete">{t("docsCompleteOpt")}</option>
+                    <option value="incomplete">{t("docsOpenOpt")}</option>
                   </select>
                   <ChevronDown className="h-4 w-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
                 <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer">
                   <input type="checkbox" checked={ijpDocsOnly} onChange={(e) => setIjpDocsOnly(e.target.checked)} className="h-4 w-4 accent-blue-600" />
-                  Nur mit IJP-Unterlagen
+                  {t("onlyWithIjpDocs")}
                 </label>
                 {filtersActive && (
                   <button type="button" onClick={resetTableFilters} className="text-sm text-gray-500 hover:text-gray-700 underline">
-                    Zurücksetzen
+                    {t("reset")}
                   </button>
                 )}
                 <div className="ml-auto flex items-center gap-2">
@@ -1114,35 +1173,35 @@ export default function PartnerViewPage() {
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50">
                     <Download className="h-4 w-4" /> CSV
                   </button>
-                  <button type="button" onClick={exportWerkCsv} title="Studentenliste in der Werks-Spaltenvorlage"
+                  <button type="button" onClick={exportWerkCsv} title={t("exportWerkTitle")}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50">
-                    <Download className="h-4 w-4" /> Werksliste
+                    <Download className="h-4 w-4" /> {t("exportWerk")}
                   </button>
                   <button type="button" onClick={exportDocuments} disabled={exportingZip}
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg px-3 py-1.5 hover:bg-blue-700 disabled:opacity-50">
-                    {exportingZip ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} Dokumente
+                    {exportingZip ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />} {t("documents")}
                   </button>
                 </div>
               </div>
               <p className="text-xs text-gray-400 mt-2">
-                {filteredApplicants.length} von {allApplicants.length} angezeigt
+                {t("shownOf", { shown: filteredApplicants.length, total: allApplicants.length })}
               </p>
             </div>
 
             {filteredApplicants.length === 0 ? (
               <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
                 <Search className="h-10 w-10 text-gray-200 mx-auto mb-3" />
-                <p className="text-gray-500">Keine Treffer für Suche/Filter.</p>
-                <button type="button" onClick={resetTableFilters} className="mt-2 text-sm text-blue-600 hover:underline">Filter zurücksetzen</button>
+                <p className="text-gray-500">{t("noMatches")}</p>
+                <button type="button" onClick={resetTableFilters} className="mt-2 text-sm text-blue-600 hover:underline">{t("resetFilter")}</button>
               </div>
             ) : (
               <div className="space-y-2">
                 {/* Spaltenüberschriften */}
                 <div className="hidden md:flex items-center gap-4 px-4 pb-1 text-xs font-semibold text-gray-400 uppercase tracking-wide">
-                  <div className="w-40 shrink-0">Name</div>
-                  <div className="w-44 shrink-0">IJP beauftragt</div>
-                  <div className="w-44 shrink-0">Status</div>
-                  <div className="flex-1">Dokumente</div>
+                  <div className="w-40 shrink-0">{t("colName")}</div>
+                  <div className="w-44 shrink-0">{t("colCommissioned")}</div>
+                  <div className="w-44 shrink-0">{t("colStatus")}</div>
+                  <div className="flex-1">{t("colDocuments")}</div>
                   <div className="w-4 shrink-0" />
                 </div>
 
@@ -1158,10 +1217,11 @@ export default function PartnerViewPage() {
         <div className="mt-12 text-center text-xs text-gray-400 border-t border-gray-100 pt-6">
           <p>IJP International Job Placement UG (haftungsbeschränkt)</p>
           <p className="mt-0.5">
-            Diese Seite ist vertraulich und nur für autorisierte Partner bestimmt.
+            {t("footerConfidential")}
           </p>
         </div>
       </div>
     </div>
+    </PartnerLangProvider>
   );
 }
