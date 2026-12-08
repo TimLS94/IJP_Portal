@@ -63,12 +63,25 @@ class PersonData(BaseModel):
     telefon: str = ""
 
 
+class Anlage1Data(BaseModel):
+    name_anschrift: str = ""   # 1. Name und Anschrift des Arbeitgebers
+    beginn: str = ""           # 2. Vorgesehener Beginn und Dauer
+    arbeitsort: str = ""       # 3. Arbeitsort
+    taetigkeit: str = ""       # 4. Tätigkeit
+    arbeitszeit: str = ""      # 5. Vereinbarte Arbeitszeit
+    entgelt: str = ""          # 6. Arbeitsentgelt inkl. Abzüge
+    urlaub: str = ""           # 7. Bezahlter Erholungsurlaub
+    kuendigung: str = ""       # 8. Kündigungsfristen
+    tarif: str = ""            # 9. Tarifverträge/Vereinbarungen
+
+
 class GenerateRequest(BaseModel):
     person: PersonData
     betrag: str = "600,00"
     rate1: str = "200,00"
     rate_folge: str = "100,00"
     rate_anzahl: str = "4"
+    anlage1: Anlage1Data = Anlage1Data()
 
 
 @router.get("/templates")
@@ -118,6 +131,32 @@ def search_applicants(
     return {"applicants": out}
 
 
+@router.get("/companies")
+def search_companies(
+    q: str = Query("", description="Firmenname-Suche"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Arbeitgeber (Firmen) zum Vorbefüllen von Anlage 1, Feld 1 suchen."""
+    from app.models.company import Company
+    query = db.query(Company)
+    term = (q or "").strip()
+    if term:
+        query = query.filter(Company.company_name.ilike(f"%{term}%"))
+    rows = query.order_by(Company.company_name).limit(20).all()
+    out = []
+    for c in rows:
+        strasse = f"{c.street or ''} {c.house_number or ''}".strip()
+        ort = f"{c.postal_code or ''} {c.city or ''}".strip()
+        name_anschrift = ", ".join([x for x in [c.company_name or "", strasse, ort] if x])
+        out.append({
+            "company_id": c.id,
+            "label": c.company_name or f"Firma #{c.id}",
+            "name_anschrift": name_anschrift,
+        })
+    return {"companies": out}
+
+
 def _build_context(data: GenerateRequest) -> dict:
     p = data.person
     name = f"{p.vorname or ''} {p.nachname or ''}".strip()
@@ -141,6 +180,16 @@ def _build_context(data: GenerateRequest) -> dict:
         "RATE1": data.rate1 or "",
         "RATE_FOLGE": data.rate_folge or "",
         "RATE_ANZAHL": data.rate_anzahl or "",
+        # Anlage 1 – Angaben zum Arbeitsplatz (Feld 10 Beratungsstelle ist fest in der Vorlage)
+        "AG_NAME_ANSCHRIFT": data.anlage1.name_anschrift or "",
+        "AG_BEGINN": data.anlage1.beginn or "",
+        "AG_ARBEITSORT": data.anlage1.arbeitsort or "",
+        "AG_TAETIGKEIT": data.anlage1.taetigkeit or "",
+        "AG_ARBEITSZEIT": data.anlage1.arbeitszeit or "",
+        "AG_ENTGELT": data.anlage1.entgelt or "",
+        "AG_URLAUB": data.anlage1.urlaub or "",
+        "AG_KUENDIGUNG": data.anlage1.kuendigung or "",
+        "AG_TARIF": data.anlage1.tarif or "",
     }
 
 

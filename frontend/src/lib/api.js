@@ -750,6 +750,7 @@ export const contractsAPI = {
 export const documentServiceAPI = {
   listTemplates: () => api.get('/document-service/templates'),
   searchApplicants: (q) => api.get('/document-service/applicants', { params: { q } }),
+  searchCompanies: (q) => api.get('/document-service/companies', { params: { q } }),
   generate: (templateId, body) => api.post(`/document-service/templates/${templateId}/generate`, body, { responseType: 'blob' }),
 };
 

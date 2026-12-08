@@ -11,10 +11,19 @@ interface Person {
   strasse: string; hausnummer: string; plz: string; ort: string; email: string; telefon: string;
 }
 interface ApplicantHit { applicant_id: number; label: string; person: Person; }
+interface CompanyHit { company_id: number; label: string; name_anschrift: string; }
+interface Anlage1 {
+  name_anschrift: string; beginn: string; arbeitsort: string; taetigkeit: string;
+  arbeitszeit: string; entgelt: string; urlaub: string; kuendigung: string; tarif: string;
+}
 
 const EMPTY_PERSON: Person = {
   vorname: "", nachname: "", geburtsdatum: "", nationalitaet: "",
   strasse: "", hausnummer: "", plz: "", ort: "", email: "", telefon: "",
+};
+const EMPTY_ANLAGE1: Anlage1 = {
+  name_anschrift: "", beginn: "", arbeitsort: "", taetigkeit: "",
+  arbeitszeit: "", entgelt: "", urlaub: "", kuendigung: "", tarif: "",
 };
 
 export default function DokumenteService() {
@@ -27,6 +36,7 @@ export default function DokumenteService() {
   const [rateFolge, setRateFolge] = useState("100,00");
   const [rateAnzahl, setRateAnzahl] = useState("4");
 
+  const [anlage1, setAnlage1] = useState<Anlage1>({ ...EMPTY_ANLAGE1 });
   const [generating, setGenerating] = useState(false);
 
   // Personensuche (zum Vorbefüllen)
@@ -35,6 +45,13 @@ export default function DokumenteService() {
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const comboRef = useRef<HTMLDivElement>(null);
+
+  // Firmensuche (Arbeitgeber, Anlage 1 Feld 1)
+  const [coQuery, setCoQuery] = useState("");
+  const [coResults, setCoResults] = useState<CompanyHit[]>([]);
+  const [coOpen, setCoOpen] = useState(false);
+  const [coSearching, setCoSearching] = useState(false);
+  const coRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     documentServiceAPI.listTemplates()
@@ -70,13 +87,43 @@ export default function DokumenteService() {
     return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
 
+  // Firmensuche
+  useEffect(() => {
+    if (!coOpen) return;
+    const h = setTimeout(async () => {
+      setCoSearching(true);
+      try {
+        const r = await documentServiceAPI.searchCompanies(coQuery);
+        setCoResults(r.data.companies || []);
+      } catch { /* ignore */ }
+      finally { setCoSearching(false); }
+    }, 250);
+    return () => clearTimeout(h);
+  }, [coQuery, coOpen]);
+
+  useEffect(() => {
+    if (!coOpen) return;
+    const onClick = (e: MouseEvent) => {
+      if (coRef.current && !coRef.current.contains(e.target as Node)) setCoOpen(false);
+    };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [coOpen]);
+
   const pickApplicant = (hit: ApplicantHit) => {
     setPerson({ ...EMPTY_PERSON, ...hit.person });
     setQuery(hit.label);
     setOpen(false);
   };
 
+  const pickCompany = (hit: CompanyHit) => {
+    setAnlage1((a) => ({ ...a, name_anschrift: hit.name_anschrift }));
+    setCoQuery(hit.label);
+    setCoOpen(false);
+  };
+
   const setField = (k: keyof Person, v: string) => setPerson((p) => ({ ...p, [k]: v }));
+  const setA1 = (k: keyof Anlage1, v: string) => setAnlage1((a) => ({ ...a, [k]: v }));
 
   const generate = async () => {
     if (!templateId) { toast.error("Bitte eine Vorlage wählen"); return; }
@@ -88,6 +135,7 @@ export default function DokumenteService() {
       const res = await documentServiceAPI.generate(templateId, {
         person,
         betrag, rate1, rate_folge: rateFolge, rate_anzahl: rateAnzahl,
+        anlage1,
       });
       // Dateiname aus Header oder Fallback
       let filename = `Vermittlungsvertrag_${person.vorname}_${person.nachname}.docx`.replace(/\s+/g, "_");
@@ -223,6 +271,67 @@ export default function DokumenteService() {
           <div>
             <label className="text-xs text-gray-500 block mb-1">Anzahl Folgeraten</label>
             <input className="input-styled" value={rateAnzahl} onChange={(e) => setRateAnzahl(e.target.value)} />
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Anlage 1 */}
+      <div className="card p-4 mb-5">
+        <h2 className="font-semibold text-gray-900 mb-1">4. Anlage 1 – Angaben zum Arbeitsplatz <span className="font-normal text-gray-400 text-sm">(optional)</span></h2>
+        <p className="text-xs text-gray-400 mb-3">Leer gelassene Felder bleiben im Dokument frei. Feld 10 (Beratungsstelle „Faire Integration") ist fest hinterlegt.</p>
+
+        {/* Arbeitgeber aus DB suchen (Feld 1) */}
+        <div className="relative mb-2" ref={coRef}>
+          <label className="text-xs text-gray-500 block mb-1">Arbeitgeber aus Datenbank suchen (optional)</label>
+          <div className="relative">
+            <Search className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              className="input-styled pl-9"
+              placeholder="Firmenname eingeben…"
+              value={coQuery}
+              onChange={(e) => { setCoQuery(e.target.value); setCoOpen(true); }}
+              onFocus={() => setCoOpen(true)}
+            />
+          </div>
+          {coOpen && (
+            <div className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-64 overflow-y-auto">
+              {coSearching && <div className="flex justify-center py-3"><Loader2 className="h-5 w-5 text-blue-600 animate-spin" /></div>}
+              {!coSearching && coResults.length === 0 && <p className="text-sm text-gray-400 px-3 py-3 text-center">Keine Treffer</p>}
+              {!coSearching && coResults.map((hit) => (
+                <button key={hit.company_id} type="button"
+                  onMouseDown={(e) => { e.preventDefault(); pickCompany(hit); }}
+                  className="w-full text-left px-3 py-2 hover:bg-gray-50 text-sm truncate">
+                  {hit.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">1. Name und Anschrift des Arbeitgebers</label>
+            <textarea className="input-styled" rows={2} value={anlage1.name_anschrift}
+              onChange={(e) => setA1("name_anschrift", e.target.value)}
+              placeholder="Firma, Straße Nr., PLZ Ort" />
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div><label className="text-xs text-gray-500 block mb-1">2. Beginn und Dauer</label>
+              <input className="input-styled" value={anlage1.beginn} onChange={(e) => setA1("beginn", e.target.value)} placeholder="z. B. 01.06.2027, 3 Monate" /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">3. Arbeitsort</label>
+              <input className="input-styled" value={anlage1.arbeitsort} onChange={(e) => setA1("arbeitsort", e.target.value)} /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">4. Tätigkeit</label>
+              <input className="input-styled" value={anlage1.taetigkeit} onChange={(e) => setA1("taetigkeit", e.target.value)} /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">5. Arbeitszeit</label>
+              <input className="input-styled" value={anlage1.arbeitszeit} onChange={(e) => setA1("arbeitszeit", e.target.value)} placeholder="z. B. 40 Std./Woche" /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">6. Arbeitsentgelt (inkl. Abzüge)</label>
+              <input className="input-styled" value={anlage1.entgelt} onChange={(e) => setA1("entgelt", e.target.value)} placeholder="z. B. 14,00 €/Std., Abzug Unterkunft" /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">7. Bezahlter Urlaub</label>
+              <input className="input-styled" value={anlage1.urlaub} onChange={(e) => setA1("urlaub", e.target.value)} /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">8. Kündigungsfristen</label>
+              <input className="input-styled" value={anlage1.kuendigung} onChange={(e) => setA1("kuendigung", e.target.value)} /></div>
+            <div><label className="text-xs text-gray-500 block mb-1">9. Tarifverträge / Vereinbarungen</label>
+              <input className="input-styled" value={anlage1.tarif} onChange={(e) => setA1("tarif", e.target.value)} /></div>
           </div>
         </div>
       </div>
