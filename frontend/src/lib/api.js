@@ -746,6 +746,13 @@ export const contractsAPI = {
   sign: (id, formData) => api.post(`/contracts/${id}/sign`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
 };
 
+// Dokumentenservice: befüllbare Word-Vorlagen (Verträge)
+export const documentServiceAPI = {
+  listTemplates: () => api.get('/document-service/templates'),
+  searchApplicants: (q) => api.get('/document-service/applicants', { params: { q } }),
+  generate: (templateId, body) => api.post(`/document-service/templates/${templateId}/generate`, body, { responseType: 'blob' }),
+};
+
 // Public: Partner-Ansicht (kein Auth, nur Token)
 // Partner-Session-Token (nach /login bei passwortgeschütztem Link), pro Link-Token isoliert.
 const partnerBase = () => process.env.NEXT_PUBLIC_API_URL || 'https://ijp-portal.onrender.com/api/v1';

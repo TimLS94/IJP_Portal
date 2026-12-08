@@ -19,7 +19,7 @@ logger.info("Config loaded")
 from app.core.database import engine, Base, SessionLocal
 logger.info("Database module loaded")
 
-from app.api import auth, applicants, companies, jobs, applications, documents, generator, admin, blog, account, job_requests, contact, company_members, anabin, interviews, company_requests, sales, facebook, google_auth, files, notifications, ba_scraper, ijp, partner, billing, contracts, telegram, betrieb_portal, insurance
+from app.api import auth, applicants, companies, jobs, applications, documents, generator, admin, blog, account, job_requests, contact, company_members, anabin, interviews, company_requests, sales, facebook, google_auth, files, notifications, ba_scraper, ijp, partner, billing, contracts, telegram, betrieb_portal, insurance, document_fill
 logger.info("API routers loaded")
 
 # Import Models für create_all
@@ -1834,6 +1834,7 @@ app.include_router(billing.router, prefix=settings.API_V1_PREFIX)
 app.include_router(contracts.router, prefix=settings.API_V1_PREFIX)
 app.include_router(telegram.router, prefix=settings.API_V1_PREFIX)
 app.include_router(insurance.router, prefix=settings.API_V1_PREFIX)
+app.include_router(document_fill.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")
