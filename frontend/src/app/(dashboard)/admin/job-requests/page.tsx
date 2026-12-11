@@ -5,6 +5,7 @@ import { jobRequestsAPI, adminAPI, adminPartnerLinksAPI, contractsAPI, ijpAPI, b
 import toast from 'react-hot-toast';
 import {
   ClipboardList, User, Search, Download, ChevronDown, Eye,
+  ArrowUp, ArrowDown, ArrowUpDown,
   Phone, Mail, MapPin, FileText, X, Loader2, Calendar,
   GraduationCap, Shield, CheckCircle, Filter, Users, FileSignature, Upload, Building2, EyeOff
 } from 'lucide-react';
@@ -50,6 +51,12 @@ interface JobRequest {
   applicant_name: string;
   applicant_email: string;
   applicant_phone?: string;
+  gender?: string | null;
+  gender_label?: string | null;
+  nationality?: string | null;
+  nationality_label?: string | null;
+  german_level?: string | null;
+  german_level_label?: string | null;
   position_type: string;
   status: string;
   status_label: string;
@@ -90,6 +97,13 @@ export default function AdminJobRequests() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [positionTypeFilter, setPositionTypeFilter] = useState('');
+  // Geschlecht / Nationalität / Deutschkenntnisse (Filter + Sortierung)
+  const [genderFilter, setGenderFilter] = useState('');
+  const [nationalityFilter, setNationalityFilter] = useState('');
+  const [germanFilter, setGermanFilter] = useState('');
+  const [sort, setSort] = useState('');
+  const [nationalities, setNationalities] = useState<{ value: string; label: string }[]>([]);
+
   // Partner-Filter: Mehrfachauswahl mit Modus „nur diese" (include) oder „ausschließen" (exclude).
   const [partnerMode, setPartnerMode] = useState<'include' | 'exclude'>('include');
   const [partnerSel, setPartnerSel] = useState<string[]>([]);
@@ -305,6 +319,7 @@ export default function AdminJobRequests() {
   useEffect(() => {
     loadStatusOptions();
     loadInviteSources();
+    loadNationalities();
     loadPartnerLinks();
     loadContractTemplates();
     loadBetriebe();
@@ -402,7 +417,7 @@ export default function AdminJobRequests() {
   useEffect(() => {
     loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, positionTypeFilter, partnerMode, partnerSel, dateFrom, dateTo, page]);
+  }, [statusFilter, positionTypeFilter, partnerMode, partnerSel, genderFilter, nationalityFilter, germanFilter, sort, dateFrom, dateTo, page]);
 
   // Partner-Dropdown bei Klick außerhalb schließen.
   useEffect(() => {
@@ -425,6 +440,15 @@ export default function AdminJobRequests() {
     }
   };
 
+  const loadNationalities = async () => {
+    try {
+      const response = await jobRequestsAPI.getNationalities();
+      setNationalities(response.data.nationalities || []);
+    } catch (error) {
+      console.error('Fehler beim Laden der Nationalitäten');
+    }
+  };
+
   const loadInviteSources = async () => {
     try {
       const response = await jobRequestsAPI.getInviteSources();
@@ -444,6 +468,10 @@ export default function AdminJobRequests() {
         ...(positionTypeFilter && { position_type: positionTypeFilter }),
         ...(partnerSel.length > 0 && partnerMode === 'include' && { invite_sources: partnerSel }),
         ...(partnerSel.length > 0 && partnerMode === 'exclude' && { exclude_sources: partnerSel }),
+        ...(genderFilter && { gender: genderFilter }),
+        ...(nationalityFilter && { nationality: nationalityFilter }),
+        ...(germanFilter && { german_level: germanFilter }),
+        ...(sort && { sort }),
         ...(dateFrom && { date_from: dateFrom }),
         ...(dateTo && { date_to: dateTo }),
         ...(search && { search })
@@ -783,8 +811,67 @@ export default function AdminJobRequests() {
           )}
         </div>
 
+        {/* Zeile 3: Geschlecht / Nationalität / Deutschkenntnisse / Sortierung */}
+        <div className="grid md:grid-cols-4 gap-4 pt-3 border-t border-gray-100">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Geschlecht</label>
+            <div className="relative">
+              <select className="input-styled appearance-none pr-10" value={genderFilter}
+                onChange={(e) => { setGenderFilter(e.target.value); setPage(0); }}>
+                <option value="">Alle</option>
+                <option value="male">Männlich</option>
+                <option value="female">Weiblich</option>
+                <option value="diverse">Divers</option>
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Nationalität</label>
+            <div className="relative">
+              <select className="input-styled appearance-none pr-10" value={nationalityFilter}
+                onChange={(e) => { setNationalityFilter(e.target.value); setPage(0); }}>
+                <option value="">Alle</option>
+                {nationalities.map((n) => (
+                  <option key={n.value} value={n.value}>{n.label}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Deutschkenntnisse</label>
+            <div className="relative">
+              <select className="input-styled appearance-none pr-10" value={germanFilter}
+                onChange={(e) => { setGermanFilter(e.target.value); setPage(0); }}>
+                <option value="">Alle</option>
+                <option value="none">Keine</option>
+                <option value="a1">A1</option>
+                <option value="a2">A2</option>
+                <option value="b1">B1</option>
+                <option value="b2">B2</option>
+                <option value="c1">C1</option>
+                <option value="c2">C2</option>
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Sortierung</label>
+            <div className="relative">
+              <select className="input-styled appearance-none pr-10" value={sort}
+                onChange={(e) => { setSort(e.target.value); setPage(0); }}>
+                <option value="">Datum (neueste zuerst)</option>
+                <option value="german_desc">Deutsch: hoch → niedrig</option>
+                <option value="german_asc">Deutsch: niedrig → hoch</option>
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+
         {/* Aktive Filter Chips */}
-        {(statusFilter || positionTypeFilter || partnerSel.length > 0 || dateFrom || dateTo) && (
+        {(statusFilter || positionTypeFilter || partnerSel.length > 0 || genderFilter || nationalityFilter || germanFilter || sort || dateFrom || dateTo) && (
           <div className="flex items-center gap-2 flex-wrap pt-3 border-t border-gray-100">
             <Filter className="h-4 w-4 text-gray-500 shrink-0" />
             <span className="text-sm text-gray-500">Aktive Filter:</span>
@@ -817,7 +904,7 @@ export default function AdminJobRequests() {
               </span>
             )}
             <button
-              onClick={() => { setStatusFilter(''); setPositionTypeFilter(''); setPartnerSel([]); setDateFrom(''); setDateTo(''); }}
+              onClick={() => { setStatusFilter(''); setPositionTypeFilter(''); setPartnerSel([]); setGenderFilter(''); setNationalityFilter(''); setGermanFilter(''); setSort(''); setDateFrom(''); setDateTo(''); }}
               className="text-sm text-gray-500 hover:text-gray-700 ml-2"
             >
               Alle zurücksetzen
@@ -872,6 +959,18 @@ export default function AdminJobRequests() {
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Bewerber</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Kontakt</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Stellenart</th>
+                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Geschlecht</th>
+                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
+                      <button
+                        type="button"
+                        onClick={() => { setSort(s => s === 'german_desc' ? 'german_asc' : s === 'german_asc' ? '' : 'german_desc'); setPage(0); }}
+                        className="inline-flex items-center gap-1 hover:text-primary-600"
+                        title="Nach Deutschkenntnissen sortieren"
+                      >
+                        Deutsch
+                        {sort === 'german_desc' ? <ArrowDown className="h-3.5 w-3.5" /> : sort === 'german_asc' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5 text-gray-400" />}
+                      </button>
+                    </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Partner</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Status</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Datenschutz</th>
@@ -910,6 +1009,19 @@ export default function AdminJobRequests() {
                           <span className="px-2 py-1 bg-gray-100 text-gray-700 rounded text-xs">
                             {positionTypeLabels[req.position_type] || req.position_type}
                           </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700">
+                        <div>{req.gender_label || <span className="text-gray-400">–</span>}</div>
+                        {req.nationality_label && (
+                          <div className="text-xs text-gray-400">{req.nationality_label}</div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {req.german_level && req.german_level !== 'none' ? (
+                          <span className="px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs font-medium">{req.german_level_label}</span>
+                        ) : (
+                          <span className="text-gray-400 text-xs">{req.german_level === 'none' ? 'Keine' : '–'}</span>
                         )}
                       </td>
                       <td className="px-4 py-3">

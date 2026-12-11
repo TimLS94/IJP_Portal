@@ -472,6 +472,26 @@ async def get_invite_sources(
     return {"sources": [r[0] for r in rows if r[0]]}
 
 
+@router.get("/admin/nationalities")
+async def get_nationalities(
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Nationalitäten der Bewerber mit IJP-Auftrag (Rohwert + lesbares Label) für den Filter."""
+    from app.api.ijp import _resolve_nationality
+    rows = (
+        db.query(Applicant.nationality)
+        .join(JobRequest, JobRequest.applicant_id == Applicant.id)
+        .filter(Applicant.nationality.isnot(None), Applicant.nationality != "")
+        .distinct()
+        .all()
+    )
+    vals = {r[0] for r in rows if r[0]}
+    out = [{"value": v, "label": _resolve_nationality(v)} for v in vals]
+    out.sort(key=lambda x: x["label"].lower())
+    return {"nationalities": out}
+
+
 @router.get("/admin")
 async def list_job_requests(
     status_filter: Optional[JobRequestStatus] = None,
@@ -480,6 +500,10 @@ async def list_job_requests(
     invite_source: Optional[str] = None,
     invite_sources: Optional[List[str]] = Query(None, description="Mehrere Partner einschließen (nur diese)"),
     exclude_sources: Optional[List[str]] = Query(None, description="Mehrere Partner ausschließen"),
+    gender: Optional[str] = Query(None, description="Geschlecht: male|female|diverse"),
+    nationality: Optional[str] = Query(None, description="Nationalität (Rohwert)"),
+    german_level: Optional[str] = Query(None, description="Deutschkenntnisse: none|a1|a2|b1|b2|c1|c2"),
+    sort: Optional[str] = Query(None, description="Sortierung: german_asc|german_desc (Standard: Datum absteigend)"),
     date_from: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     date_to: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     skip: int = Query(0, ge=0),
@@ -516,6 +540,15 @@ async def list_job_requests(
             (Applicant.invite_source.is_(None)) | (~Applicant.invite_source.in_(exclude_sources))
         )
 
+    if gender in ("male", "female", "diverse"):
+        query = query.filter(Applicant.gender == gender)
+
+    if nationality:
+        query = query.filter(Applicant.nationality == nationality)
+
+    if german_level in ("none", "a1", "a2", "b1", "b2", "c1", "c2"):
+        query = query.filter(Applicant.german_level == german_level)
+
     if date_from:
         try:
             dt_from = datetime.fromisoformat(date_from)
@@ -532,11 +565,32 @@ async def list_job_requests(
             pass
     
     total = query.count()
-    requests = (
-        query.options(joinedload(JobRequest.assigned_betrieb))
-        .order_by(JobRequest.created_at.desc())
-        .offset(skip).limit(limit).all()
-    )
+
+    # Sortierung: Deutschkenntnisse per Rang (none<a1<...<c2), sonst Datum absteigend.
+    if sort in ("german_asc", "german_desc"):
+        from sqlalchemy import case
+        german_rank = case(
+            (Applicant.german_level == "none", 0),
+            (Applicant.german_level == "a1", 1),
+            (Applicant.german_level == "a2", 2),
+            (Applicant.german_level == "b1", 3),
+            (Applicant.german_level == "b2", 4),
+            (Applicant.german_level == "c1", 5),
+            (Applicant.german_level == "c2", 6),
+            else_=-1,
+        )
+        order = german_rank.asc() if sort == "german_asc" else german_rank.desc()
+        requests = (
+            query.options(joinedload(JobRequest.assigned_betrieb))
+            .order_by(order, JobRequest.created_at.desc())
+            .offset(skip).limit(limit).all()
+        )
+    else:
+        requests = (
+            query.options(joinedload(JobRequest.assigned_betrieb))
+            .order_by(JobRequest.created_at.desc())
+            .offset(skip).limit(limit).all()
+        )
 
     # Performance: Applicants/Users/Dokument-Zähler gebündelt laden statt N+1 pro Auftrag
     # (verhindert sehr lange Ladezeiten in der Bewerberaufträge-Liste).
@@ -564,11 +618,18 @@ async def list_job_requests(
         for l in db.query(PartnerLink).filter(PartnerLink.is_active == True).all()  # noqa: E712
     }
 
+    from app.api.ijp import _resolve_nationality
+    _GENDER_LABELS = {"male": "Männlich", "female": "Weiblich", "diverse": "Divers"}
+
     result = []
     for req in requests:
         applicant = applicants_map.get(req.applicant_id)
         user = users_map.get(applicant.user_id) if applicant else None
         doc_count = doc_counts.get(applicant.id, 0) if applicant else 0
+
+        _gender_val = applicant.gender.value if (applicant and applicant.gender) else None
+        _german_val = applicant.german_level.value if (applicant and applicant.german_level) else None
+        _nat_raw = applicant.nationality if applicant else None
 
         # Dokument-Routing: existiert ein Partner? Standard + Pro-Student-Übersteuerung.
         _link = partner_by_source.get(applicant.invite_source) if (applicant and applicant.invite_source) else None
@@ -582,6 +643,12 @@ async def list_job_requests(
             "applicant_name": f"{applicant.first_name} {applicant.last_name}" if applicant else "Unbekannt",
             "applicant_email": user.email if user else None,
             "applicant_phone": applicant.phone if applicant else None,
+            "gender": _gender_val,
+            "gender_label": _GENDER_LABELS.get(_gender_val) if _gender_val else None,
+            "nationality": _nat_raw,
+            "nationality_label": _resolve_nationality(_nat_raw or "") if _nat_raw else None,
+            "german_level": _german_val,
+            "german_level_label": (_german_val.upper() if _german_val and _german_val != "none" else ("Keine" if _german_val == "none" else None)),
             # WICHTIG: position_type vom JobRequest nehmen, nicht vom Applicant!
             "position_type": req.position_type.value if req.position_type else None,
             "status": req.status.value,
