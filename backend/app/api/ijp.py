@@ -189,6 +189,25 @@ def _substitute(template: str, variables: Dict[str, str]) -> str:
     return template
 
 
+def _betrieb_contact_person(betrieb: IJPBetrieb, db: Session) -> str:
+    """Ansprechpartner des Betriebs. Ist das Feld leer, wird auf den
+    CRM-Primärkontakt zurückgegriffen (sonst der erste CRM-Kontakt)."""
+    direct = (betrieb.contact_person or "").strip()
+    if direct:
+        return direct
+    contact = (
+        db.query(CRMContact)
+        .filter(CRMContact.company_id == betrieb.id)
+        .order_by(CRMContact.is_primary.desc(), CRMContact.id.asc())
+        .first()
+    )
+    if contact:
+        name = " ".join(x for x in [(contact.first_name or "").strip(), (contact.last_name or "").strip()] if x).strip()
+        if name:
+            return name
+    return ""
+
+
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
 class BetriebCreate(BaseModel):
@@ -317,7 +336,15 @@ class DocumentRequest(BaseModel):
 
 @router.get("/betriebe", response_model=List[BetriebResponse])
 def list_betriebe(db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
-    return db.query(IJPBetrieb).order_by(IJPBetrieb.name).all()
+    items = db.query(IJPBetrieb).order_by(IJPBetrieb.name).all()
+    result = []
+    for b in items:
+        resp = BetriebResponse.model_validate(b)
+        if not (b.contact_person or "").strip():
+            # Fallback auf CRM-Primärkontakt, damit Vorschau/Dokument gefüllt sind.
+            resp.contact_person = _betrieb_contact_person(b, db)
+        result.append(resp)
+    return result
 
 
 @router.post("/betriebe", response_model=BetriebResponse, status_code=201)
@@ -599,7 +626,7 @@ def delete_template(doc_type: str, db: Session = Depends(get_db), current_user: 
 
 # ── PDF-Generierung ───────────────────────────────────────────────────────────
 
-def _build_pdf_from_filled_text(filled_text: str) -> bytes:
+def _build_pdf_from_filled_text(filled_text: str, compact: bool = False) -> bytes:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
     from reportlab.lib.units import cm
@@ -608,11 +635,20 @@ def _build_pdf_from_filled_text(filled_text: str) -> bytes:
     from reportlab.lib import colors
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=2.5*cm, rightMargin=2.5*cm, topMargin=2.5*cm, bottomMargin=2.5*cm)
+    # Kompakt-Modus (z.B. Vollmacht): engere Ränder/Schrift/Abstände, damit das
+    # Dokument auf eine Seite passt.
+    margin = 1.8*cm if compact else 2.5*cm
+    blank = 0.26*cm if compact else 0.45*cm
+    sig_gap = 0.45*cm if compact else 0.7*cm
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=margin, rightMargin=margin, topMargin=margin, bottomMargin=margin)
     styles = getSampleStyleSheet()
-    normal = ParagraphStyle("ijp_normal", parent=styles["Normal"], fontName="Helvetica", fontSize=11, leading=16, spaceAfter=2, alignment=TA_LEFT)
-    title_style = ParagraphStyle("ijp_title", parent=normal, fontName="Helvetica-Bold", fontSize=16, leading=22, spaceAfter=16)
-    label_style = ParagraphStyle("ijp_label", parent=normal, fontName="Helvetica-Bold", spaceBefore=4)
+    normal = ParagraphStyle("ijp_normal", parent=styles["Normal"], fontName="Helvetica",
+                            fontSize=10 if compact else 11, leading=13 if compact else 16,
+                            spaceAfter=1 if compact else 2, alignment=TA_LEFT)
+    title_style = ParagraphStyle("ijp_title", parent=normal, fontName="Helvetica-Bold",
+                                 fontSize=14 if compact else 16, leading=18 if compact else 22,
+                                 spaceAfter=8 if compact else 16)
+    label_style = ParagraphStyle("ijp_label", parent=normal, fontName="Helvetica-Bold", spaceBefore=2 if compact else 4)
 
     def _safe(text: str) -> str:
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -626,7 +662,7 @@ def _build_pdf_from_filled_text(filled_text: str) -> bytes:
             if not stripped:
                 consecutive_blanks += 1
                 if consecutive_blanks <= 2:
-                    items.append(Spacer(1, 0.45 * cm))
+                    items.append(Spacer(1, blank))
                 continue
             consecutive_blanks = 0
             # Leeres "Ort" am Zeilenanfang -> fuehrendes ", den" bereinigen
@@ -639,7 +675,7 @@ def _build_pdf_from_filled_text(filled_text: str) -> bytes:
                 title_pending = False
             elif stripped.startswith("Unterschrift"):
                 # Unterschriftslinie oberhalb der Bezeichnung
-                items.append(Spacer(1, 0.7 * cm))
+                items.append(Spacer(1, sig_gap))
                 items.append(Paragraph("______________________________", normal))
                 items.append(Paragraph(safe, normal))
             elif stripped.startswith("Betreff:"):
@@ -703,7 +739,7 @@ def generate_document(req: DocumentRequest, db: Session = Depends(get_db), curre
 
     variables = {
         "betrieb_name":        betrieb.name,
-        "contact_person":      betrieb.contact_person or "",
+        "contact_person":      _betrieb_contact_person(betrieb, db),
         "street":              betrieb.street or "",
         "postal_code":         betrieb.postal_code or "",
         "city":                betrieb.city or "",
@@ -717,7 +753,7 @@ def generate_document(req: DocumentRequest, db: Session = Depends(get_db), curre
 
     template_text = req.custom_template or tmpl.template_text
     filled = _substitute(template_text, variables)
-    pdf_bytes = _build_pdf_from_filled_text(filled)
+    pdf_bytes = _build_pdf_from_filled_text(filled, compact=(req.doc_type == "vollmacht"))
 
     safe_betrieb = betrieb.name.replace(" ", "_")
     filename = f"{tmpl.label}_{safe_betrieb}.pdf" if not applicant_name else f"{tmpl.label}_{applicant_name.replace(' ', '_')}.pdf"
