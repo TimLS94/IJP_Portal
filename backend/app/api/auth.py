@@ -85,6 +85,16 @@ async def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     
+    # Konto ohne Passwort (z.B. nur Google-Login oder vom Partner angelegt):
+    # kein Passwort-Login möglich -> saubere 401 statt Serverfehler.
+    if not user.password_hash:
+        logger.warning(f"Login fehlgeschlagen: Kein Passwort gesetzt (evtl. Google-Login) für User: {form_data.username} (User-ID: {user.id})")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Für dieses Konto ist kein Passwort gesetzt. Bitte über Google anmelden oder ein Passwort über die Passwort-vergessen-Funktion festlegen.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     if not verify_password(form_data.password, user.password_hash):
         logger.warning(f"Login fehlgeschlagen: Falsches Passwort für User: {form_data.username} (User-ID: {user.id})")
         raise HTTPException(
