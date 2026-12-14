@@ -57,6 +57,8 @@ interface JobRequest {
   nationality_label?: string | null;
   german_level?: string | null;
   german_level_label?: string | null;
+  semester_break_start?: string | null;
+  semester_break_end?: string | null;
   position_type: string;
   status: string;
   status_label: string;
@@ -864,6 +866,10 @@ export default function AdminJobRequests() {
                 <option value="">Datum (neueste zuerst)</option>
                 <option value="german_desc">Deutsch: hoch → niedrig</option>
                 <option value="german_asc">Deutsch: niedrig → hoch</option>
+                <option value="ferien_start_asc">Semesterferien Start: früh → spät</option>
+                <option value="ferien_start_desc">Semesterferien Start: spät → früh</option>
+                <option value="ferien_end_asc">Semesterferien Ende: früh → spät</option>
+                <option value="ferien_end_desc">Semesterferien Ende: spät → früh</option>
               </select>
               <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
             </div>
@@ -971,6 +977,17 @@ export default function AdminJobRequests() {
                         {sort === 'german_desc' ? <ArrowDown className="h-3.5 w-3.5" /> : sort === 'german_asc' ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5 text-gray-400" />}
                       </button>
                     </th>
+                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
+                      <button
+                        type="button"
+                        onClick={() => { setSort(s => s === 'ferien_start_asc' ? 'ferien_start_desc' : s === 'ferien_start_desc' ? '' : 'ferien_start_asc'); setPage(0); }}
+                        className="inline-flex items-center gap-1 hover:text-primary-600"
+                        title="Nach Semesterferien-Start sortieren (Dropdown für Ende)"
+                      >
+                        Semesterferien
+                        {sort === 'ferien_start_asc' ? <ArrowUp className="h-3.5 w-3.5" /> : sort === 'ferien_start_desc' ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5 text-gray-400" />}
+                      </button>
+                    </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Partner</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Status</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Datenschutz</th>
@@ -1022,6 +1039,13 @@ export default function AdminJobRequests() {
                           <span className="px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs font-medium">{req.german_level_label}</span>
                         ) : (
                           <span className="text-gray-400 text-xs">{req.german_level === 'none' ? 'Keine' : '–'}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-gray-700 whitespace-nowrap">
+                        {req.semester_break_start || req.semester_break_end ? (
+                          <span>{formatDate(req.semester_break_start)} – {formatDate(req.semester_break_end)}</span>
+                        ) : (
+                          <span className="text-gray-400 text-xs">–</span>
                         )}
                       </td>
                       <td className="px-4 py-3">

@@ -566,7 +566,10 @@ async def list_job_requests(
     
     total = query.count()
 
-    # Sortierung: Deutschkenntnisse per Rang (none<a1<...<c2), sonst Datum absteigend.
+    # Sortierung: Deutschkenntnisse (Rang none<a1<...<c2) oder Semesterferien
+    # (Start/Ende; Bewerber ohne Ferien – z.B. Nicht-Studenten – immer ans Ende),
+    # sonst Datum absteigend.
+    order_cols = None
     if sort in ("german_asc", "german_desc"):
         from sqlalchemy import case
         german_rank = case(
@@ -579,10 +582,16 @@ async def list_job_requests(
             (Applicant.german_level == "c2", 6),
             else_=-1,
         )
-        order = german_rank.asc() if sort == "german_asc" else german_rank.desc()
+        order_cols = [german_rank.asc() if sort == "german_asc" else german_rank.desc()]
+    elif sort in ("ferien_start_asc", "ferien_start_desc", "ferien_end_asc", "ferien_end_desc"):
+        col = Applicant.semester_break_start if sort.startswith("ferien_start") else Applicant.semester_break_end
+        # NULLS LAST: Aufträge ohne Semesterferien rutschen immer ans Ende.
+        order_cols = [col.asc().nullslast() if sort.endswith("_asc") else col.desc().nullslast()]
+
+    if order_cols:
         requests = (
             query.options(joinedload(JobRequest.assigned_betrieb))
-            .order_by(order, JobRequest.created_at.desc())
+            .order_by(*order_cols, JobRequest.created_at.desc())
             .offset(skip).limit(limit).all()
         )
     else:
@@ -649,6 +658,8 @@ async def list_job_requests(
             "nationality_label": _resolve_nationality(_nat_raw or "") if _nat_raw else None,
             "german_level": _german_val,
             "german_level_label": (_german_val.upper() if _german_val and _german_val != "none" else ("Keine" if _german_val == "none" else None)),
+            "semester_break_start": applicant.semester_break_start if (applicant and applicant.semester_break_start) else None,
+            "semester_break_end": applicant.semester_break_end if (applicant and applicant.semester_break_end) else None,
             # WICHTIG: position_type vom JobRequest nehmen, nicht vom Applicant!
             "position_type": req.position_type.value if req.position_type else None,
             "status": req.status.value,
