@@ -1352,29 +1352,42 @@ export default function CompanyApplicationsPage() {
                                     english_level: "Englisch", experience: "Erfahrung",
                                     text_match: "Profil-Match", availability: "Verfügbarkeit"
                                   };
-                                  // Sprach-Balken ausblenden, wenn die Sprache nicht ins Scoring zählt
-                                  // (optional oder gar keine Anforderung) -> kein irreführendes "0/25".
+                                  // Sprach-Balken: optionale / nicht geforderte Sprachen ausblenden
+                                  // (kein irreführendes "0/25"); "wünschenswerte" als Bonus zeigen,
+                                  // da sie den Score nur erhöhen, aber nie senken.
                                   const langKey = key === "german_level" ? "german" : key === "english_level" ? "english" : null;
+                                  let isBonus = false;
                                   if (langKey) {
                                     const d = matchDetails.admin_details?.[langKey];
                                     const req = (d?.required_level || "").toString().toLowerCase();
                                     const imp = (d?.importance || "required").toString().toLowerCase();
                                     const noRequirement = !req || ["not_required", "none", "keine"].includes(req);
                                     if (imp === "optional" || noRequirement) return null;
+                                    if (imp === "desirable") isBonus = true;
                                   }
                                   const max = matchDetails.max_scores?.[key] ?? maxScores[key] ?? 25;
                                   const percent = Math.round((Number(value) / max) * 100);
+                                  // Bonus-Sprachen nie rot färben (0 Punkte = kein Abzug, nur kein Bonus).
+                                  const valColor = isBonus
+                                    ? (Number(value) > 0 ? 'text-green-600' : 'text-gray-400')
+                                    : (percent >= 70 ? 'text-green-600' : percent >= 40 ? 'text-yellow-600' : 'text-red-600');
+                                  const barColor = isBonus
+                                    ? (Number(value) > 0 ? 'bg-green-500' : 'bg-gray-300')
+                                    : (percent >= 70 ? 'bg-green-500' : percent >= 40 ? 'bg-yellow-500' : 'bg-red-500');
                                   return (
                                     <div key={key} className="bg-white rounded-lg p-3">
                                       <div className="flex justify-between text-sm mb-1">
-                                        <span className="font-medium text-gray-700">{labels[key] || key}</span>
-                                        <span className={`font-bold ${percent >= 70 ? 'text-green-600' : percent >= 40 ? 'text-yellow-600' : 'text-red-600'}`}>
-                                          {value}/{max}
+                                        <span className="font-medium text-gray-700">
+                                          {labels[key] || key}
+                                          {isBonus && <span className="ml-1 text-xs font-normal text-gray-400">(wünschenswert · Bonus)</span>}
+                                        </span>
+                                        <span className={`font-bold ${valColor}`}>
+                                          {isBonus ? '+' : ''}{value}/{max}
                                         </span>
                                       </div>
                                       <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                                        <div 
-                                          className={`h-full rounded-full ${percent >= 70 ? 'bg-green-500' : percent >= 40 ? 'bg-yellow-500' : 'bg-red-500'}`}
+                                        <div
+                                          className={`h-full rounded-full ${barColor}`}
                                           style={{ width: `${percent}%` }}
                                         />
                                       </div>

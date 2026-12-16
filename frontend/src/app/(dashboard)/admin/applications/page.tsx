@@ -746,25 +746,31 @@ export default function AdminApplicationsPage() {
                             const max = b.max_scores?.[key] || 0;
                             if (!max) return null;
                             if (key === "other_languages" && !(b.breakdown?.[key])) return null;
-                            // Sprache ausblenden, wenn sie nicht ins Scoring zählt (optional/keine Anforderung)
+                            // Sprache ausblenden, wenn sie nicht ins Scoring zählt (optional/keine Anforderung);
+                            // "wünschenswert" als Bonus zeigen (erhöht nur, senkt nie -> nie rot).
                             const langKey = key === "german_level" ? "german" : key === "english_level" ? "english" : null;
+                            let isBonus = false;
                             if (langKey) {
                               const d = b.admin_details?.[langKey];
                               const req = (d?.required_level || "").toString().toLowerCase();
                               const imp = (d?.importance || "required").toString().toLowerCase();
                               const noRequirement = !req || ["not_required", "none", "keine"].includes(req);
                               if (imp === "optional" || noRequirement) return null;
+                              if (imp === "desirable") isBonus = true;
                             }
                             const val = b.breakdown?.[key] ?? 0;
                             const pct = max ? Math.round((val / max) * 100) : 0;
+                            const bonusBar = isBonus ? (val > 0 ? 'bg-green-500' : 'bg-gray-300') : barColor(pct);
                             return (
                               <div key={key}>
                                 <div className="flex justify-between text-xs mb-0.5">
-                                  <span className="text-gray-700">{label}</span>
-                                  <span className="font-medium text-gray-800 tabular-nums">{val}/{max}</span>
+                                  <span className="text-gray-700">
+                                    {label}{isBonus && <span className="ml-1 text-gray-400">(wünschenswert · Bonus)</span>}
+                                  </span>
+                                  <span className="font-medium text-gray-800 tabular-nums">{isBonus ? '+' : ''}{val}/{max}</span>
                                 </div>
                                 <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                                  <div className={`h-full rounded-full ${barColor(pct)}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+                                  <div className={`h-full rounded-full ${bonusBar}`} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
                                 </div>
                               </div>
                             );
