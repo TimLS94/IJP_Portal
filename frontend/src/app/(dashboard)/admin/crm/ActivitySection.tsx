@@ -35,7 +35,7 @@ const isOverdue = (d: string | null, done: boolean) => {
   return new Date(d) < today;
 };
 
-export default function ActivitySection({ companyId }: { companyId: number }) {
+export default function ActivitySection({ companyId, reloadKey }: { companyId: number; reloadKey?: number }) {
   const [items, setItems] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
   const [type, setType] = useState("note");
@@ -49,7 +49,7 @@ export default function ActivitySection({ companyId }: { companyId: number }) {
     finally { setLoading(false); }
   }, [companyId]);
 
-  useEffect(() => { setLoading(true); load(); }, [load]);
+  useEffect(() => { setLoading(true); load(); }, [load, reloadKey]);
 
   const add = async () => {
     if (!title.trim()) { toast.error("Bitte einen Text eingeben"); return; }

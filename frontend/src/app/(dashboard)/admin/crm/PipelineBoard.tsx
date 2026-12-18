@@ -8,9 +8,19 @@ import toast from "react-hot-toast";
 interface Deal {
   id: number; company_id: number; company_name: string | null; title: string;
   stage: string; stage_label: string; value: number | null;
+  person_count: number | null; position_type: string | null; position_type_label: string | null;
   expected_close_date: string | null; next_action: string | null;
   next_action_date: string | null; notes: string | null;
 }
+
+const POSITION_TYPES = [
+  { value: "", label: "— Stellenart —" },
+  { value: "studentenferienjob", label: "Studentenferienjob" },
+  { value: "saisonjob", label: "Saisonjob" },
+  { value: "fachkraft", label: "Fachkraft" },
+  { value: "ausbildung", label: "Ausbildung" },
+  { value: "workandholiday", label: "Work & Holiday" },
+];
 interface Column { stage: string; label: string; count: number; total_value: number; deals: Deal[]; }
 interface CompanyOpt { id: number; name: string; }
 
@@ -28,7 +38,7 @@ const isOverdue = (d: string | null) => {
   return new Date(d) < today;
 };
 
-const EMPTY = { company_id: "", title: "", stage: "lead", value: "", expected_close_date: "", next_action: "", next_action_date: "", notes: "" };
+const EMPTY = { company_id: "", title: "", stage: "lead", value: "", person_count: "", position_type: "", expected_close_date: "", next_action: "", next_action_date: "", notes: "" };
 
 export default function PipelineBoard() {
   const [columns, setColumns] = useState<Column[]>([]);
@@ -100,7 +110,13 @@ export default function PipelineBoard() {
                     </div>
                   </div>
 
-                  {deal.value != null && <p className="text-sm font-semibold text-gray-700 mt-1">{fmtEur(deal.value)}</p>}
+                  {(deal.value != null || deal.person_count != null || deal.position_type_label) && (
+                    <div className="mt-1 flex items-center gap-2 flex-wrap text-xs">
+                      {deal.value != null && <span className="font-semibold text-gray-700">{fmtEur(deal.value)}</span>}
+                      {deal.person_count != null && <span className="text-gray-600">👤 {deal.person_count}</span>}
+                      {deal.position_type_label && <span className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded">{deal.position_type_label}</span>}
+                    </div>
+                  )}
 
                   {(deal.next_action || deal.next_action_date) && (
                     <div className={`mt-1.5 text-xs flex items-start gap-1 ${isOverdue(deal.next_action_date) ? "text-red-600" : "text-gray-500"}`}>
@@ -147,6 +163,8 @@ function DealModal({ deal, companies, onClose, onSaved }: { deal: Deal | null; c
     title: deal?.title || "",
     stage: deal?.stage || "lead",
     value: deal?.value != null ? String(deal.value) : "",
+    person_count: deal?.person_count != null ? String(deal.person_count) : "",
+    position_type: deal?.position_type || "",
     expected_close_date: deal?.expected_close_date || "",
     next_action: deal?.next_action || "",
     next_action_date: deal?.next_action_date || "",
@@ -164,6 +182,8 @@ function DealModal({ deal, companies, onClose, onSaved }: { deal: Deal | null; c
         title: form.title.trim(),
         stage: form.stage,
         value: form.value.trim() ? Number(form.value.replace(/[^0-9]/g, "")) : null,
+        person_count: form.person_count.trim() ? Number(form.person_count.replace(/[^0-9]/g, "")) : null,
+        position_type: form.position_type || null,
         expected_close_date: form.expected_close_date || null,
         next_action: form.next_action.trim() || null,
         next_action_date: form.next_action_date || null,
@@ -217,6 +237,18 @@ function DealModal({ deal, companies, onClose, onSaved }: { deal: Deal | null; c
             <div>
               <label className="text-xs text-gray-500 block mb-1">Wert (€)</label>
               <input className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" value={form.value} onChange={(e) => set("value", e.target.value)} placeholder="z. B. 3000" inputMode="numeric" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs text-gray-500 block mb-1">Anzahl Personen</label>
+              <input className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" value={form.person_count} onChange={(e) => set("person_count", e.target.value)} placeholder="z. B. 5" inputMode="numeric" />
+            </div>
+            <div>
+              <label className="text-xs text-gray-500 block mb-1">Stellenart</label>
+              <select className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white" value={form.position_type} onChange={(e) => set("position_type", e.target.value)}>
+                {POSITION_TYPES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+              </select>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">

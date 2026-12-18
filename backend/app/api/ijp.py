@@ -930,6 +930,8 @@ class DealCreate(BaseModel):
     title: str
     stage: Optional[str] = "lead"
     value: Optional[int] = None
+    person_count: Optional[int] = None
+    position_type: Optional[str] = None
     expected_close_date: Optional[str] = None  # YYYY-MM-DD
     next_action: Optional[str] = None
     next_action_date: Optional[str] = None     # YYYY-MM-DD
@@ -940,6 +942,8 @@ class DealUpdate(BaseModel):
     title: Optional[str] = None
     stage: Optional[str] = None
     value: Optional[int] = None
+    person_count: Optional[int] = None
+    position_type: Optional[str] = None
     expected_close_date: Optional[str] = None
     next_action: Optional[str] = None
     next_action_date: Optional[str] = None
@@ -960,6 +964,15 @@ def _parse_iso_date(val: Optional[str]):
             return None
 
 
+DEAL_POSITION_LABELS = {
+    "studentenferienjob": "Studentenferienjob",
+    "saisonjob": "Saisonjob",
+    "fachkraft": "Fachkraft",
+    "ausbildung": "Ausbildung",
+    "workandholiday": "Work & Holiday",
+}
+
+
 def _deal_dict(d: CRMDeal, company_name: Optional[str] = None) -> dict:
     return {
         "id": d.id,
@@ -969,6 +982,9 @@ def _deal_dict(d: CRMDeal, company_name: Optional[str] = None) -> dict:
         "stage": d.stage,
         "stage_label": DEAL_STAGE_LABELS.get(d.stage, d.stage),
         "value": d.value,
+        "person_count": d.person_count,
+        "position_type": d.position_type,
+        "position_type_label": DEAL_POSITION_LABELS.get(d.position_type) if d.position_type else None,
         "expected_close_date": d.expected_close_date.date().isoformat() if d.expected_close_date else None,
         "next_action": d.next_action,
         "next_action_date": d.next_action_date.date().isoformat() if d.next_action_date else None,
@@ -997,6 +1013,68 @@ def crm_pipeline(db: Session = Depends(get_db), current_user: User = Depends(_re
     return {"columns": columns}
 
 
+@router.get("/crm/stats")
+def crm_stats(db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    """Vertriebs-Kennzahlen fürs Dashboard: Pipeline-Wert, Conversion, Deals/Monat, Stellenarten."""
+    deals = db.query(CRMDeal).all()
+    open_stages = {"lead", "contacted", "offer", "negotiation"}
+    open_value = sum((d.value or 0) for d in deals if d.stage in open_stages)
+    open_persons = sum((d.person_count or 0) for d in deals if d.stage in open_stages)
+    open_count = sum(1 for d in deals if d.stage in open_stages)
+    won = [d for d in deals if d.stage == "won"]
+    lost = [d for d in deals if d.stage == "lost"]
+    won_value = sum((d.value or 0) for d in won)
+    decided = len(won) + len(lost)
+    conversion = round(len(won) / decided * 100) if decided else 0
+
+    # Deals pro Monat (letzte 6 Monate, nach Erstellung)
+    from collections import OrderedDict
+    months = OrderedDict()
+    now = datetime.utcnow()
+    for i in range(5, -1, -1):
+        y = now.year
+        m = now.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        months[f"{y}-{m:02d}"] = 0
+    for d in deals:
+        if d.created_at:
+            key = f"{d.created_at.year}-{d.created_at.month:02d}"
+            if key in months:
+                months[key] += 1
+    labels_de = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+    deals_per_month = [
+        {"month": k, "label": labels_de[int(k.split("-")[1]) - 1], "count": v}
+        for k, v in months.items()
+    ]
+
+    # Nach Stellenart (nur offene + gewonnene = relevante)
+    by_pos = {}
+    for d in deals:
+        if d.stage == "lost":
+            continue
+        pt = d.position_type or "—"
+        label = DEAL_POSITION_LABELS.get(pt, "Keine Angabe")
+        e = by_pos.setdefault(pt, {"label": label, "count": 0, "persons": 0})
+        e["count"] += 1
+        e["persons"] += (d.person_count or 0)
+    by_position = sorted(by_pos.values(), key=lambda x: -x["count"])
+
+    return {
+        "open_count": open_count,
+        "open_value": open_value,
+        "open_persons": open_persons,
+        "won_count": len(won),
+        "won_value": won_value,
+        "lost_count": len(lost),
+        "conversion": conversion,
+        "deals_per_month": deals_per_month,
+        "by_position": by_position,
+        "total_deals": len(deals),
+    }
+
+
 @router.post("/crm/deals", status_code=201)
 def crm_create_deal(data: DealCreate, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
     company = db.query(IJPBetrieb).filter(IJPBetrieb.id == data.company_id).first()
@@ -1008,6 +1086,8 @@ def crm_create_deal(data: DealCreate, db: Session = Depends(get_db), current_use
         title=(data.title or "").strip() or "Neuer Deal",
         stage=stage,
         value=data.value,
+        person_count=data.person_count,
+        position_type=(data.position_type or None) if (data.position_type in DEAL_POSITION_LABELS) else None,
         expected_close_date=_parse_iso_date(data.expected_close_date),
         next_action=(data.next_action or "").strip() or None,
         next_action_date=_parse_iso_date(data.next_action_date),
@@ -1030,6 +1110,10 @@ def crm_update_deal(deal_id: int, data: DealUpdate, db: Session = Depends(get_db
         deal.stage = data.stage
     if data.value is not None:
         deal.value = data.value
+    if data.person_count is not None:
+        deal.person_count = data.person_count
+    if data.position_type is not None:
+        deal.position_type = data.position_type if data.position_type in DEAL_POSITION_LABELS else None
     if data.next_action is not None:
         deal.next_action = data.next_action.strip() or None
     if data.notes is not None:

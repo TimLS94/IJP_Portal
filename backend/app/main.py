@@ -595,6 +595,35 @@ def ensure_job_request_travel_date_column():
 ensure_job_request_travel_date_column()
 
 
+def ensure_crm_deal_columns():
+    """Ergänzt neue Spalten in crm_deals (person_count, position_type)."""
+    from sqlalchemy import text
+    db = SessionLocal()
+    cols = [
+        ("person_count", "INTEGER"),
+        ("position_type", "VARCHAR(40)"),
+    ]
+    try:
+        for name, ddl in cols:
+            try:
+                res = db.execute(text("""
+                    SELECT column_name FROM information_schema.columns
+                    WHERE table_name = 'crm_deals' AND column_name = :c
+                """), {"c": name})
+                if not res.fetchone():
+                    db.execute(text(f"ALTER TABLE crm_deals ADD COLUMN {name} {ddl} DEFAULT NULL"))
+                    db.commit()
+                    logger.info(f"crm_deals: Spalte '{name}' hinzugefügt")
+            except Exception as e:
+                db.rollback()
+                logger.debug(f"crm_deals {name}: {e}")
+    finally:
+        db.close()
+
+
+ensure_crm_deal_columns()
+
+
 def ensure_job_request_status_enum_values():
     """Ergänzt fehlende Werte im Postgres-Enum 'jobrequeststatus'.
 

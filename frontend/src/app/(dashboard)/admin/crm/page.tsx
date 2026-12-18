@@ -5,6 +5,7 @@ import { crmAPI } from "@/lib/api";
 import PipelineBoard from "./PipelineBoard";
 import TasksView from "./TasksView";
 import ActivitySection from "./ActivitySection";
+import DashboardView from "./DashboardView";
 import BetriebAccessPanel from "@/components/BetriebAccessPanel";
 import {
   Building2, User, Phone, Mail, Globe, MapPin, Briefcase,
@@ -106,11 +107,12 @@ function Field({ icon: Icon, label, value }: { icon: React.ElementType; label: s
 // ── Contact Card ──────────────────────────────────────────────────────────────
 
 function ContactCard({
-  contact, onEdit, onDelete,
+  contact, onEdit, onDelete, onLogEmail,
 }: {
   contact: Contact;
   onEdit: (c: Contact) => void;
   onDelete: (id: number) => void;
+  onLogEmail?: (c: Contact) => void;
 }) {
   const fullName = [contact.salutation, contact.first_name, contact.last_name].filter(Boolean).join(" ");
   return (
@@ -130,6 +132,15 @@ function ContactCard({
           </div>
         </div>
         <div className="flex gap-1">
+          {contact.email && (
+            <button
+              onClick={() => { window.location.href = `mailto:${contact.email}`; onLogEmail?.(contact); }}
+              className="p-1 text-gray-400 hover:text-primary-600 rounded"
+              title="E-Mail senden & protokollieren"
+            >
+              <Mail className="h-3.5 w-3.5" />
+            </button>
+          )}
           <button onClick={() => onEdit(contact)} className="p-1 text-gray-400 hover:text-primary-600 rounded">
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -336,6 +347,14 @@ function CompanyDetail({
 }) {
   const address = [company.street, [company.postal_code, company.city].filter(Boolean).join(" "), company.country]
     .filter(Boolean).join(", ");
+  const [actKey, setActKey] = useState(0);
+  const logEmail = async (c: Contact) => {
+    const name = [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || "Kontakt";
+    try {
+      await crmAPI.createActivity(company.id, { type: "email", title: `E-Mail an ${name}` });
+      setActKey((k) => k + 1);
+    } catch { /* ignore */ }
+  };
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -396,7 +415,7 @@ function CompanyDetail({
         {/* Aktivitäten / Timeline */}
         <div className="space-y-2">
           <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Aktivitäten &amp; Timeline</h3>
-          <ActivitySection companyId={company.id} />
+          <ActivitySection companyId={company.id} reloadKey={actKey} />
         </div>
 
         {/* Contacts */}
@@ -417,7 +436,7 @@ function CompanyDetail({
           ) : (
             <div className="space-y-2">
               {company.contacts.map((c) => (
-                <ContactCard key={c.id} contact={c} onEdit={onEditContact} onDelete={onDeleteContact} />
+                <ContactCard key={c.id} contact={c} onEdit={onEditContact} onDelete={onDeleteContact} onLogEmail={logEmail} />
               ))}
             </div>
           )}
@@ -653,7 +672,7 @@ export default function CRMPage() {
   const [showContactModal, setShowContactModal] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [showDetail, setShowDetail] = useState(false); // mobile state
-  const [view, setView] = useState<"companies" | "pipeline" | "tasks">("companies");
+  const [view, setView] = useState<"companies" | "pipeline" | "tasks" | "dashboard">("companies");
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadCompanies = useCallback(async (q?: string, ind?: string, stat?: string) => {
@@ -761,6 +780,10 @@ export default function CRMPage() {
               className={`px-3 py-1.5 rounded-md transition-colors ${view === "tasks" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
               Aufgaben
             </button>
+            <button onClick={() => setView("dashboard")}
+              className={`px-3 py-1.5 rounded-md transition-colors ${view === "dashboard" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
+              Dashboard
+            </button>
           </div>
         </div>
         {view === "companies" && (
@@ -780,6 +803,10 @@ export default function CRMPage() {
       ) : view === "tasks" ? (
         <div className="flex-1 overflow-auto p-4 bg-gray-50">
           <TasksView />
+        </div>
+      ) : view === "dashboard" ? (
+        <div className="flex-1 overflow-auto p-4 bg-gray-50">
+          <DashboardView />
         </div>
       ) : (
       <>

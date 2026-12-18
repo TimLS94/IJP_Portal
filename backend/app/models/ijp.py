@@ -98,6 +98,8 @@ class CRMDeal(Base):
     title = Column(String(255), nullable=False)
     stage = Column(String(30), nullable=False, default="lead", index=True)
     value = Column(Integer, nullable=True)                  # geschätzter Wert in EUR (ganzzahlig)
+    person_count = Column(Integer, nullable=True)           # Anzahl Personen/Stellen
+    position_type = Column(String(40), nullable=True)       # Stellenart (studentenferienjob/saisonjob/…)
     expected_close_date = Column(DateTime(timezone=True), nullable=True)
     next_action = Column(String(255), nullable=True)        # nächster Schritt (Freitext)
     next_action_date = Column(DateTime(timezone=True), nullable=True)  # Follow-up-Datum

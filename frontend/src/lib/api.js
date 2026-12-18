@@ -650,6 +650,7 @@ export const crmAPI = {
   getMeta: () => api.get('/ijp/crm/meta'),
   // Pipeline / Deals (Vertrieb)
   getPipeline: () => api.get('/ijp/crm/pipeline'),
+  getStats: () => api.get('/ijp/crm/stats'),
   createDeal: (data) => api.post('/ijp/crm/deals', data),
   updateDeal: (id, data) => api.put(`/ijp/crm/deals/${id}`, data),
   deleteDeal: (id) => api.delete(`/ijp/crm/deals/${id}`),
