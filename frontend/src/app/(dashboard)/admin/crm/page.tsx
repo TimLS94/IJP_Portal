@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { crmAPI } from "@/lib/api";
 import PipelineBoard from "./PipelineBoard";
+import TasksView from "./TasksView";
+import ActivitySection from "./ActivitySection";
 import BetriebAccessPanel from "@/components/BetriebAccessPanel";
 import {
   Building2, User, Phone, Mail, Globe, MapPin, Briefcase,
@@ -391,6 +393,12 @@ function CompanyDetail({
         {/* Passwortgeschützter Firmen-Zugang + Dokument-Freigabe */}
         <BetriebAccessPanel companyId={company.id} />
 
+        {/* Aktivitäten / Timeline */}
+        <div className="space-y-2">
+          <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Aktivitäten &amp; Timeline</h3>
+          <ActivitySection companyId={company.id} />
+        </div>
+
         {/* Contacts */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -645,7 +653,7 @@ export default function CRMPage() {
   const [showContactModal, setShowContactModal] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [showDetail, setShowDetail] = useState(false); // mobile state
-  const [view, setView] = useState<"companies" | "pipeline">("companies");
+  const [view, setView] = useState<"companies" | "pipeline" | "tasks">("companies");
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadCompanies = useCallback(async (q?: string, ind?: string, stat?: string) => {
@@ -749,6 +757,10 @@ export default function CRMPage() {
               className={`px-3 py-1.5 rounded-md transition-colors ${view === "pipeline" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
               Pipeline
             </button>
+            <button onClick={() => setView("tasks")}
+              className={`px-3 py-1.5 rounded-md transition-colors ${view === "tasks" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
+              Aufgaben
+            </button>
           </div>
         </div>
         {view === "companies" && (
@@ -764,6 +776,10 @@ export default function CRMPage() {
       {view === "pipeline" ? (
         <div className="flex-1 overflow-auto p-4 bg-gray-50">
           <PipelineBoard />
+        </div>
+      ) : view === "tasks" ? (
+        <div className="flex-1 overflow-auto p-4 bg-gray-50">
+          <TasksView />
         </div>
       ) : (
       <>

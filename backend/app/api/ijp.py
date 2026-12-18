@@ -22,7 +22,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user, get_password_hash
 from app.core.config import settings
 from app.models.user import User, UserRole
-from app.models.ijp import IJPBetrieb, IJPTemplate, CRMContact, CompanyDocument, CRMDeal, DEAL_STAGES, DEAL_STAGE_LABELS
+from app.models.ijp import IJPBetrieb, IJPTemplate, CRMContact, CompanyDocument, CRMDeal, DEAL_STAGES, DEAL_STAGE_LABELS, CRMActivity, ACTIVITY_TYPES, ACTIVITY_TYPE_LABELS
 from app.models.applicant import Applicant
 from app.models.job_request import JobRequest, JOB_REQUEST_STATUS_LABELS
 from app.models.document import Document
@@ -1056,6 +1056,128 @@ def crm_delete_deal(deal_id: int, db: Session = Depends(get_db), current_user: U
         raise HTTPException(status_code=404, detail="Deal nicht gefunden")
     db.delete(deal)
     db.commit()
+
+
+# ── CRM: Aktivitäten / Timeline / Aufgaben (Phase 2) ──────────────────────────
+
+class ActivityCreate(BaseModel):
+    type: str = "note"
+    title: str
+    due_date: Optional[str] = None   # YYYY-MM-DD
+    deal_id: Optional[int] = None
+
+
+class ActivityUpdate(BaseModel):
+    type: Optional[str] = None
+    title: Optional[str] = None
+    due_date: Optional[str] = None
+    clear_due_date: bool = False
+    done: Optional[bool] = None
+    deal_id: Optional[int] = None
+
+
+def _activity_dict(a: CRMActivity, company_name: Optional[str] = None) -> dict:
+    return {
+        "id": a.id,
+        "company_id": a.company_id,
+        "company_name": company_name,
+        "deal_id": a.deal_id,
+        "type": a.type,
+        "type_label": ACTIVITY_TYPE_LABELS.get(a.type, a.type),
+        "title": a.title,
+        "due_date": a.due_date.date().isoformat() if a.due_date else None,
+        "done": bool(a.done),
+        "done_at": a.done_at.isoformat() if a.done_at else None,
+        "created_at": a.created_at.isoformat() if a.created_at else None,
+    }
+
+
+@router.get("/crm/companies/{company_id}/activities")
+def crm_list_activities(company_id: int, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    """Timeline eines Betriebs – neueste zuerst."""
+    acts = (
+        db.query(CRMActivity)
+        .filter(CRMActivity.company_id == company_id)
+        .order_by(CRMActivity.created_at.desc())
+        .all()
+    )
+    return {"activities": [_activity_dict(a) for a in acts]}
+
+
+@router.post("/crm/companies/{company_id}/activities", status_code=201)
+def crm_create_activity(company_id: int, data: ActivityCreate, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    company = db.query(IJPBetrieb).filter(IJPBetrieb.id == company_id).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Firma nicht gefunden")
+    atype = data.type if data.type in ACTIVITY_TYPES else "note"
+    act = CRMActivity(
+        company_id=company_id,
+        deal_id=data.deal_id,
+        type=atype,
+        title=(data.title or "").strip() or "(ohne Titel)",
+        due_date=_parse_iso_date(data.due_date),
+        created_by_user_id=current_user.id,
+    )
+    db.add(act)
+    db.commit()
+    db.refresh(act)
+    return _activity_dict(act, company.name)
+
+
+@router.put("/crm/activities/{activity_id}")
+def crm_update_activity(activity_id: int, data: ActivityUpdate, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    act = db.query(CRMActivity).filter(CRMActivity.id == activity_id).first()
+    if not act:
+        raise HTTPException(status_code=404, detail="Aktivität nicht gefunden")
+    if data.type is not None and data.type in ACTIVITY_TYPES:
+        act.type = data.type
+    if data.title is not None:
+        act.title = data.title.strip() or act.title
+    if data.deal_id is not None:
+        act.deal_id = data.deal_id or None
+    if data.clear_due_date:
+        act.due_date = None
+    elif data.due_date is not None:
+        act.due_date = _parse_iso_date(data.due_date)
+    if data.done is not None:
+        act.done = bool(data.done)
+        act.done_at = datetime.utcnow() if data.done else None
+    act.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(act)
+    return _activity_dict(act)
+
+
+@router.delete("/crm/activities/{activity_id}", status_code=204)
+def crm_delete_activity(activity_id: int, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    act = db.query(CRMActivity).filter(CRMActivity.id == activity_id).first()
+    if not act:
+        raise HTTPException(status_code=404, detail="Aktivität nicht gefunden")
+    db.delete(act)
+    db.commit()
+
+
+@router.get("/crm/tasks")
+def crm_open_tasks(db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    """Offene Aufgaben mit Fälligkeit über alle Betriebe – für die Aufgaben-/Erinnerungsansicht."""
+    acts = (
+        db.query(CRMActivity)
+        .filter(CRMActivity.done == False, CRMActivity.due_date.isnot(None))  # noqa: E712
+        .order_by(CRMActivity.due_date.asc())
+        .all()
+    )
+    name_by_id = {b.id: b.name for b in db.query(IJPBetrieb.id, IJPBetrieb.name).all()}
+    today = datetime.utcnow().date()
+    items = []
+    overdue = 0
+    for a in acts:
+        d = _activity_dict(a, name_by_id.get(a.company_id))
+        is_overdue = a.due_date is not None and a.due_date.date() < today
+        d["overdue"] = is_overdue
+        if is_overdue:
+            overdue += 1
+        items.append(d)
+    return {"tasks": items, "overdue_count": overdue, "open_count": len(items)}
 
 
 # ── CRM: Company Documents ────────────────────────────────────────────────────

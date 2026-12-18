@@ -653,6 +653,12 @@ export const crmAPI = {
   createDeal: (data) => api.post('/ijp/crm/deals', data),
   updateDeal: (id, data) => api.put(`/ijp/crm/deals/${id}`, data),
   deleteDeal: (id) => api.delete(`/ijp/crm/deals/${id}`),
+  // Aktivitäten / Timeline / Aufgaben (Phase 2)
+  getActivities: (companyId) => api.get(`/ijp/crm/companies/${companyId}/activities`),
+  createActivity: (companyId, data) => api.post(`/ijp/crm/companies/${companyId}/activities`, data),
+  updateActivity: (id, data) => api.put(`/ijp/crm/activities/${id}`, data),
+  deleteActivity: (id) => api.delete(`/ijp/crm/activities/${id}`),
+  getOpenTasks: () => api.get('/ijp/crm/tasks'),
   getDocuments: (companyId) => api.get(`/ijp/crm/companies/${companyId}/documents`),
   uploadDocument: (companyId, formData) => api.post(`/ijp/crm/companies/${companyId}/documents`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   downloadDocument: (companyId, docId) => api.get(`/ijp/crm/companies/${companyId}/documents/${docId}/download`, { responseType: 'blob' }),

@@ -105,3 +105,28 @@ class CRMDeal(Base):
     sort_order = Column(Integer, nullable=True, default=0)   # Reihenfolge innerhalb der Stufe
     created_at = Column(DateTime(timezone=True), default=utc_now)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+# Aktivitäten / Timeline (CRM Phase 2)
+ACTIVITY_TYPES = ["note", "call", "email", "meeting", "task"]
+ACTIVITY_TYPE_LABELS = {
+    "note": "Notiz", "call": "Anruf", "email": "E-Mail",
+    "meeting": "Termin", "task": "Aufgabe",
+}
+
+
+class CRMActivity(Base):
+    """Eine Aktivität/Aufgabe/Notiz zu einem Betrieb (optional zu einem Deal)."""
+    __tablename__ = "crm_activities"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("ijp_betriebe.id", ondelete="CASCADE"), nullable=False, index=True)
+    deal_id = Column(Integer, ForeignKey("crm_deals.id", ondelete="SET NULL"), nullable=True, index=True)
+    type = Column(String(20), nullable=False, default="note")
+    title = Column(String(500), nullable=False)
+    due_date = Column(DateTime(timezone=True), nullable=True)   # Fälligkeit (bei Aufgaben)
+    done = Column(Boolean, nullable=False, default=False)
+    done_at = Column(DateTime(timezone=True), nullable=True)
+    created_by_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
