@@ -73,3 +73,35 @@ class IJPTemplate(Base):
     variables = Column(JSON, nullable=True, default=list)
     created_at = Column(DateTime(timezone=True), default=utc_now)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+# ── CRM Pipeline (Vertrieb / Akquise) ─────────────────────────────────────────
+
+# Pipeline-Stufen (als String gespeichert -> keine Postgres-Enum-Migration nötig)
+DEAL_STAGES = ["lead", "contacted", "offer", "negotiation", "won", "lost"]
+DEAL_STAGE_LABELS = {
+    "lead": "Lead",
+    "contacted": "Kontaktiert",
+    "offer": "Angebot",
+    "negotiation": "Verhandlung",
+    "won": "Gewonnen",
+    "lost": "Verloren",
+}
+
+
+class CRMDeal(Base):
+    """Ein Vertriebsvorgang (Opportunity) zu einem Betrieb."""
+    __tablename__ = "crm_deals"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("ijp_betriebe.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    stage = Column(String(30), nullable=False, default="lead", index=True)
+    value = Column(Integer, nullable=True)                  # geschätzter Wert in EUR (ganzzahlig)
+    expected_close_date = Column(DateTime(timezone=True), nullable=True)
+    next_action = Column(String(255), nullable=True)        # nächster Schritt (Freitext)
+    next_action_date = Column(DateTime(timezone=True), nullable=True)  # Follow-up-Datum
+    notes = Column(Text, nullable=True)
+    sort_order = Column(Integer, nullable=True, default=0)   # Reihenfolge innerhalb der Stufe
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)

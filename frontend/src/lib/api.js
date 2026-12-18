@@ -648,6 +648,11 @@ export const crmAPI = {
   updateContact: (contactId, data) => api.put(`/ijp/crm/contacts/${contactId}`, data),
   deleteContact: (contactId) => api.delete(`/ijp/crm/contacts/${contactId}`),
   getMeta: () => api.get('/ijp/crm/meta'),
+  // Pipeline / Deals (Vertrieb)
+  getPipeline: () => api.get('/ijp/crm/pipeline'),
+  createDeal: (data) => api.post('/ijp/crm/deals', data),
+  updateDeal: (id, data) => api.put(`/ijp/crm/deals/${id}`, data),
+  deleteDeal: (id) => api.delete(`/ijp/crm/deals/${id}`),
   getDocuments: (companyId) => api.get(`/ijp/crm/companies/${companyId}/documents`),
   uploadDocument: (companyId, formData) => api.post(`/ijp/crm/companies/${companyId}/documents`, formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   downloadDocument: (companyId, docId) => api.get(`/ijp/crm/companies/${companyId}/documents/${docId}/download`, { responseType: 'blob' }),

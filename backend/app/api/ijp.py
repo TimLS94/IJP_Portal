@@ -22,7 +22,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user, get_password_hash
 from app.core.config import settings
 from app.models.user import User, UserRole
-from app.models.ijp import IJPBetrieb, IJPTemplate, CRMContact, CompanyDocument
+from app.models.ijp import IJPBetrieb, IJPTemplate, CRMContact, CompanyDocument, CRMDeal, DEAL_STAGES, DEAL_STAGE_LABELS
 from app.models.applicant import Applicant
 from app.models.job_request import JobRequest, JOB_REQUEST_STATUS_LABELS
 from app.models.document import Document
@@ -921,6 +921,141 @@ def crm_meta(db: Session = Depends(get_db), current_user: User = Depends(_requir
         r[0] for r in db.query(IJPBetrieb.status).filter(IJPBetrieb.status.isnot(None)).distinct().all()
     ]
     return {"industries": sorted(industries), "statuses": sorted(statuses)}
+
+
+# ── CRM: Pipeline / Deals (Vertrieb & Akquise) ────────────────────────────────
+
+class DealCreate(BaseModel):
+    company_id: int
+    title: str
+    stage: Optional[str] = "lead"
+    value: Optional[int] = None
+    expected_close_date: Optional[str] = None  # YYYY-MM-DD
+    next_action: Optional[str] = None
+    next_action_date: Optional[str] = None     # YYYY-MM-DD
+    notes: Optional[str] = None
+
+
+class DealUpdate(BaseModel):
+    title: Optional[str] = None
+    stage: Optional[str] = None
+    value: Optional[int] = None
+    expected_close_date: Optional[str] = None
+    next_action: Optional[str] = None
+    next_action_date: Optional[str] = None
+    notes: Optional[str] = None
+    clear_close_date: bool = False
+    clear_next_action_date: bool = False
+
+
+def _parse_iso_date(val: Optional[str]):
+    if not val:
+        return None
+    try:
+        return datetime.fromisoformat(str(val)[:19])
+    except ValueError:
+        try:
+            return datetime.strptime(str(val)[:10], "%Y-%m-%d")
+        except ValueError:
+            return None
+
+
+def _deal_dict(d: CRMDeal, company_name: Optional[str] = None) -> dict:
+    return {
+        "id": d.id,
+        "company_id": d.company_id,
+        "company_name": company_name,
+        "title": d.title,
+        "stage": d.stage,
+        "stage_label": DEAL_STAGE_LABELS.get(d.stage, d.stage),
+        "value": d.value,
+        "expected_close_date": d.expected_close_date.date().isoformat() if d.expected_close_date else None,
+        "next_action": d.next_action,
+        "next_action_date": d.next_action_date.date().isoformat() if d.next_action_date else None,
+        "notes": d.notes,
+        "created_at": d.created_at.isoformat() if d.created_at else None,
+        "updated_at": d.updated_at.isoformat() if d.updated_at else None,
+    }
+
+
+@router.get("/crm/pipeline")
+def crm_pipeline(db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    """Alle Deals nach Stufe gruppiert (für das Kanban-Board) + Kennzahlen je Stufe."""
+    deals = db.query(CRMDeal).order_by(CRMDeal.sort_order.asc(), CRMDeal.updated_at.desc()).all()
+    name_by_id = {b.id: b.name for b in db.query(IJPBetrieb.id, IJPBetrieb.name).all()}
+    columns = []
+    for st in DEAL_STAGES:
+        items = [_deal_dict(d, name_by_id.get(d.company_id)) for d in deals if d.stage == st]
+        total_value = sum((d.value or 0) for d in deals if d.stage == st)
+        columns.append({
+            "stage": st,
+            "label": DEAL_STAGE_LABELS.get(st, st),
+            "count": len(items),
+            "total_value": total_value,
+            "deals": items,
+        })
+    return {"columns": columns}
+
+
+@router.post("/crm/deals", status_code=201)
+def crm_create_deal(data: DealCreate, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    company = db.query(IJPBetrieb).filter(IJPBetrieb.id == data.company_id).first()
+    if not company:
+        raise HTTPException(status_code=404, detail="Firma nicht gefunden")
+    stage = data.stage if data.stage in DEAL_STAGES else "lead"
+    deal = CRMDeal(
+        company_id=data.company_id,
+        title=(data.title or "").strip() or "Neuer Deal",
+        stage=stage,
+        value=data.value,
+        expected_close_date=_parse_iso_date(data.expected_close_date),
+        next_action=(data.next_action or "").strip() or None,
+        next_action_date=_parse_iso_date(data.next_action_date),
+        notes=data.notes,
+    )
+    db.add(deal)
+    db.commit()
+    db.refresh(deal)
+    return _deal_dict(deal, company.name)
+
+
+@router.put("/crm/deals/{deal_id}")
+def crm_update_deal(deal_id: int, data: DealUpdate, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    deal = db.query(CRMDeal).filter(CRMDeal.id == deal_id).first()
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal nicht gefunden")
+    if data.title is not None:
+        deal.title = data.title.strip() or deal.title
+    if data.stage is not None and data.stage in DEAL_STAGES:
+        deal.stage = data.stage
+    if data.value is not None:
+        deal.value = data.value
+    if data.next_action is not None:
+        deal.next_action = data.next_action.strip() or None
+    if data.notes is not None:
+        deal.notes = data.notes
+    if data.clear_close_date:
+        deal.expected_close_date = None
+    elif data.expected_close_date is not None:
+        deal.expected_close_date = _parse_iso_date(data.expected_close_date)
+    if data.clear_next_action_date:
+        deal.next_action_date = None
+    elif data.next_action_date is not None:
+        deal.next_action_date = _parse_iso_date(data.next_action_date)
+    deal.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(deal)
+    company = db.query(IJPBetrieb).filter(IJPBetrieb.id == deal.company_id).first()
+    return _deal_dict(deal, company.name if company else None)
+
+
+@router.delete("/crm/deals/{deal_id}", status_code=204)
+def crm_delete_deal(deal_id: int, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    deal = db.query(CRMDeal).filter(CRMDeal.id == deal_id).first()
+    if not deal:
+        raise HTTPException(status_code=404, detail="Deal nicht gefunden")
+    db.delete(deal)
+    db.commit()
 
 
 # ── CRM: Company Documents ────────────────────────────────────────────────────

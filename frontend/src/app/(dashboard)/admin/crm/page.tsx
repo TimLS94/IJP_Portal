@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { crmAPI } from "@/lib/api";
+import PipelineBoard from "./PipelineBoard";
 import BetriebAccessPanel from "@/components/BetriebAccessPanel";
 import {
   Building2, User, Phone, Mail, Globe, MapPin, Briefcase,
@@ -644,6 +645,7 @@ export default function CRMPage() {
   const [showContactModal, setShowContactModal] = useState(false);
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [showDetail, setShowDetail] = useState(false); // mobile state
+  const [view, setView] = useState<"companies" | "pipeline">("companies");
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const loadCompanies = useCallback(async (q?: string, ind?: string, stat?: string) => {
@@ -736,17 +738,35 @@ export default function CRMPage() {
     <div className="flex flex-col h-[calc(100vh-4rem)]">
       {/* Page Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-white flex-shrink-0">
-        <div>
+        <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold text-gray-900">CRM</h1>
-          <p className="text-sm text-gray-500">{companies.length} Firmen</p>
+          <div className="inline-flex rounded-lg bg-gray-100 p-0.5 text-sm font-medium">
+            <button onClick={() => setView("companies")}
+              className={`px-3 py-1.5 rounded-md transition-colors ${view === "companies" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
+              Firmen
+            </button>
+            <button onClick={() => setView("pipeline")}
+              className={`px-3 py-1.5 rounded-md transition-colors ${view === "pipeline" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
+              Pipeline
+            </button>
+          </div>
         </div>
-        <button
-          onClick={() => { setEditingCompany(null); setShowCompanyModal(true); }}
-          className="btn-primary flex items-center gap-2"
-        >
-          <Plus className="h-4 w-4" /> Neue Firma
-        </button>
+        {view === "companies" && (
+          <button
+            onClick={() => { setEditingCompany(null); setShowCompanyModal(true); }}
+            className="btn-primary flex items-center gap-2"
+          >
+            <Plus className="h-4 w-4" /> Neue Firma
+          </button>
+        )}
       </div>
+
+      {view === "pipeline" ? (
+        <div className="flex-1 overflow-auto p-4 bg-gray-50">
+          <PipelineBoard />
+        </div>
+      ) : (
+      <>
 
       {/* Search + Filters */}
       <div className="flex gap-2 px-4 py-2 bg-white border-b border-gray-200 flex-shrink-0">
@@ -839,6 +859,8 @@ export default function CRMPage() {
           )}
         </div>
       </div>
+      </>
+      )}
 
       {/* Modals */}
       {showCompanyModal && (

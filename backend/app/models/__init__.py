@@ -21,6 +21,7 @@ from app.models.job_promotion import JobPromotion
 from app.models.telegram_subscriber import TelegramSubscriber
 from app.models.partner_link import PartnerLink
 from app.models.interview_candidate import InterviewCandidate
+from app.models.ijp import IJPBetrieb, CRMContact, CRMDeal, IJPTemplate, CompanyDocument
 
 __all__ = [
     "User", "Applicant", "Company", "CompanyMember", "CompanyRole", "JobPosting",
