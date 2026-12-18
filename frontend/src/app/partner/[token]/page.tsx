@@ -51,6 +51,7 @@ interface ApplicantEntry {
   job_request_status: string | null;
   job_request_status_label: string | null;
   job_request_status_color: string | null;
+  public_status?: string | null;
   docs_required_total: number;
   docs_required_uploaded: number;
   docs_complete: boolean;
@@ -142,9 +143,24 @@ function DocBadge({ doc }: { doc: DocCheck }) {
   );
 }
 
-function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry: ApplicantEntry; onFillProfile: (id: number) => void; canEditStudents?: boolean; token: string }) {
+function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableStatuses, onStatusChanged }: { entry: ApplicantEntry; onFillProfile: (id: number) => void; canEditStudents?: boolean; token: string; settableStatuses?: { value: string; label: string; color: string }[]; onStatusChanged?: () => void }) {
   const { t, lang } = usePartnerT();
   const [expanded, setExpanded] = useState(false);
+  const [savingStatus, setSavingStatus] = useState(false);
+
+  const settableValues = (settableStatuses || []).map((s) => s.value);
+  const currentStatus = entry.public_status && settableValues.includes(entry.public_status) ? entry.public_status : "";
+  const changeStatus = async (value: string) => {
+    setSavingStatus(true);
+    try {
+      await partnerAPI.setApplicantStatus(token, entry.applicant_id, value);
+      onStatusChanged?.();
+    } catch {
+      alert(t("statusSaveError"));
+    } finally {
+      setSavingStatus(false);
+    }
+  };
 
   // Von IJP für den Partner bereitgestellte Unterlagen herunterladen.
   const downloadSharedDoc = async (doc: SharedDoc) => {
@@ -280,6 +296,27 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token }: { entry:
       {/* Detail-Dokumente */}
       {expanded && (
         <div className="border-t border-gray-100 bg-gray-50 p-4">
+          {/* Status an IJP melden (Botschaft/Visum/Reise) */}
+          {entry.has_job_request && settableStatuses && settableStatuses.length > 0 && (
+            <div className="mb-4 pb-4 border-b border-gray-100">
+              <p className="text-xs font-semibold text-gray-600 mb-1">{t("reportStatus")}</p>
+              <p className="text-xs text-gray-400 mb-2">{t("reportStatusHint")}</p>
+              <div className="flex items-center gap-2">
+                <select
+                  value={currentStatus}
+                  disabled={savingStatus}
+                  onChange={(e) => changeStatus(e.target.value)}
+                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
+                >
+                  <option value="">{t("statusNone")}</option>
+                  {settableStatuses.map((s) => (
+                    <option key={s.value} value={s.value}>{s.label}</option>
+                  ))}
+                </select>
+                {savingStatus && <Loader2 className="h-4 w-4 text-blue-600 animate-spin" />}
+              </div>
+            </div>
+          )}
           {entry.doc_checklist_required.length > 0 && (
             <div className="mb-3">
               <p className="text-xs font-semibold text-gray-600 mb-2">{t("requiredDocuments")}</p>
@@ -606,6 +643,16 @@ export default function PartnerViewPage() {
   const [docsFilter, setDocsFilter] = useState("all"); // all | complete | incomplete
   const [ijpDocsOnly, setIjpDocsOnly] = useState(false);
   const [exportingZip, setExportingZip] = useState(false);
+  const [settableStatuses, setSettableStatuses] = useState<{ value: string; label: string; color: string }[]>([]);
+  useEffect(() => {
+    if (!data) return;
+    let cancelled = false;
+    partnerAPI.getSettableStatuses(token)
+      .then((r) => { if (!cancelled) setSettableStatuses(r.data.statuses || []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, data?.partner_name]);
 
   // Student selbst eintragen (Partner)
   const [showAdd, setShowAdd] = useState(false);
@@ -1206,7 +1253,7 @@ export default function PartnerViewPage() {
                 </div>
 
                 {filteredApplicants.map((entry) => (
-                  <ApplicantRow key={entry.applicant_id} entry={entry} onFillProfile={fillProfile} canEditStudents={data.can_edit_students} token={token} />
+                  <ApplicantRow key={entry.applicant_id} entry={entry} onFillProfile={fillProfile} canEditStudents={data.can_edit_students} token={token} settableStatuses={settableStatuses} onStatusChanged={() => fetchData(dateFrom || undefined, dateTo || undefined)} />
                 ))}
               </div>
             )}

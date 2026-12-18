@@ -23,6 +23,9 @@ from app.models.document import Document, DocumentType, DOCUMENT_REQUIREMENTS
 from app.models.job_request import JobRequest, JobRequestStatus, JOB_REQUEST_STATUS_LABELS, JOB_REQUEST_STATUS_COLORS, INTERNAL_JOB_REQUEST_STATUSES
 from app.models.applicant import PositionType
 
+import logging
+logger = logging.getLogger(__name__)
+
 router = APIRouter(tags=["Partner"])
 
 # ── Document type labels ───────────────────────────────────────────────────────
@@ -155,10 +158,10 @@ def _build_applicant_entry(applicant: Applicant, db: Session) -> dict:
         "first_name": applicant.first_name,
         "last_name": applicant.last_name,
         "email": _email,
-        # Vom Partner angelegte Studenten (ohne eigenes Passwort) darf der Partner
-        # vervollständigen; selbst-registrierte verwalten ihr Profil selbst.
-        # Editierbar: passwortlos ODER vom Admin für Partner-Bearbeitung freigeschaltet.
-        "editable_by_partner": bool(_user and (not _user.password_hash or getattr(applicant, "partner_edit_override", False))),
+        # Editierbar, sobald der Link "Daten nachträglich bearbeiten erlauben"
+        # gesetzt hat (dieser Gate wird in get_partner_view angewendet) – unabhängig
+        # davon, ob der Student ein eigenes Passwort hat.
+        "editable_by_partner": bool(_user),
         "has_password": bool(_user and _user.password_hash),  # True = Student verwaltet selbst
         "position_type": pos_type,
         "position_type_label": POSITION_TYPE_LABELS.get(pos_type) if pos_type else None,
@@ -185,6 +188,8 @@ def _build_applicant_entry(applicant: Applicant, db: Session) -> dict:
         "job_request_status": display_status.value if display_status else None,
         "job_request_status_label": status_label,
         "job_request_status_color": status_color,
+        # Aktueller öffentlicher Status (für das Partner-Status-Feld: Botschaft/Visum/Reise)
+        "public_status": job_request.public_status.value if (job_request and job_request.public_status) else None,
         # Dokument-Übersicht
         "docs_required_total": len(doc_checklist_required),
         "docs_required_uploaded": required_count,
@@ -720,14 +725,129 @@ async def partner_applicant_access(token: str, applicant_id: int, request: Reque
     user = db.query(User).filter(User.id == applicant.user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="Konto nicht gefunden")
-    if user.password_hash and not getattr(applicant, "partner_edit_override", False):
-        raise HTTPException(status_code=403, detail="Dieser Student verwaltet sein Profil selbst.")
+    # Link-Freigabe "Daten nachträglich bearbeiten erlauben" genügt – auch bei
+    # Studenten mit eigenem Passwort (vom Admin pro Link gesteuert).
 
     access_token = create_access_token(data={"sub": str(user.id)})
     return {
         "access_token": access_token,
         "user": {"id": user.id, "email": user.email, "role": user.role.value, "is_active": user.is_active, "portal": getattr(applicant, "portal", "ijp") or "ijp"},
     }
+
+
+# ── Partner meldet Status (Botschaftstermin/Visum/Reise) ───────────────────────
+
+class PartnerSetStatusSchema(BaseModel):
+    status: Optional[str] = None  # einer von PARTNER_SETTABLE_STATUSES; leer/None = zurücksetzen
+
+
+@router.get("/partner/{token}/settable-statuses")
+async def partner_settable_statuses(token: str, request: Request, db: Session = Depends(get_db)):
+    """Status, die der Partner selbst melden darf (für das Dropdown)."""
+    from app.models.job_request import PARTNER_SETTABLE_STATUSES
+    link = db.query(PartnerLink).filter(PartnerLink.token == token).first()
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link nicht gefunden oder deaktiviert")
+    if not _partner_authorized(link, request):
+        raise HTTPException(status_code=401, detail="Passwort erforderlich")
+    # Reihenfolge wie im Ablauf
+    order = [
+        JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED,
+        JobRequestStatus.EMBASSY_APPOINTMENT_RECEIVED,
+        JobRequestStatus.VISA_RECEIVED,
+        JobRequestStatus.TRAVEL_DATES_SET,
+    ]
+    return {"statuses": [
+        {"value": s.value, "label": JOB_REQUEST_STATUS_LABELS.get(s), "color": JOB_REQUEST_STATUS_COLORS.get(s)}
+        for s in order if s in PARTNER_SETTABLE_STATUSES
+    ]}
+
+
+@router.post("/partner/{token}/applicants/{applicant_id}/status")
+async def partner_set_status(token: str, applicant_id: int, data: PartnerSetStatusSchema, request: Request, db: Session = Depends(get_db)):
+    """Der Partner meldet einen Status (Botschaftstermin beantragt/erhalten,
+    Visum erhalten, Reisedaten festgelegt). Setzt den öffentlichen Status (Student
+    sieht ihn) und benachrichtigt IJP."""
+    from app.models.job_request import PARTNER_SETTABLE_STATUSES
+    from app.models.notification import Notification
+    import json as _json
+
+    link = db.query(PartnerLink).filter(PartnerLink.token == token).first()
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link nicht gefunden oder deaktiviert")
+    if not _partner_authorized(link, request):
+        raise HTTPException(status_code=401, detail="Passwort erforderlich")
+
+    applicant = db.query(Applicant).filter(
+        Applicant.id == applicant_id,
+        Applicant.invite_source == link.partner_source,
+    ).first()
+    if not applicant:
+        raise HTTPException(status_code=404, detail="Student nicht gefunden")
+
+    req = (
+        db.query(JobRequest)
+        .filter(JobRequest.applicant_id == applicant.id)
+        .order_by(JobRequest.created_at.desc())
+        .first()
+    )
+    if not req:
+        raise HTTPException(status_code=404, detail="Für diesen Studenten liegt kein IJP-Auftrag vor.")
+
+    # Status validieren / zurücksetzen
+    raw = (data.status or "").strip()
+    if not raw:
+        req.public_status = None
+        db.commit()
+        return {"ok": True, "public_status": None, "public_status_label": None}
+    try:
+        new_status = JobRequestStatus(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Unbekannter Status")
+    if new_status not in PARTNER_SETTABLE_STATUSES:
+        raise HTTPException(status_code=403, detail="Dieser Status darf vom Partner nicht gesetzt werden.")
+
+    req.public_status = new_status
+    db.commit()
+
+    label = JOB_REQUEST_STATUS_LABELS.get(new_status)
+    name = f"{applicant.first_name or ''} {applicant.last_name or ''}".strip() or f"Student #{applicant.id}"
+
+    # IJP benachrichtigen (In-App an alle Admins + E-Mail)
+    try:
+        admins = db.query(User).filter(User.role == UserRole.ADMIN, User.is_active == True).all()  # noqa: E712
+        for a in admins:
+            db.add(Notification(
+                user_id=a.id,
+                type="partner_status",
+                reference_id=req.id,
+                reference_type="job_request",
+                title="Partner hat einen Status gemeldet",
+                message=f"{link.name}: {name} → {label}",
+                notification_key="notifications.partnerStatus",
+                notification_params=_json.dumps({"partner": link.name, "name": name, "status": label}),
+            ))
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.error(f"Partner-Status-Notification fehlgeschlagen: {exc}")
+
+    try:
+        from app.services.email_service import email_service
+        for a in admins:
+            email_service.send_email(
+                to_email=a.email,
+                subject=f"Partner-Status: {name} → {label}",
+                html_content=(
+                    f"<p>Der Partner <strong>{link.name}</strong> hat einen Status gemeldet:</p>"
+                    f"<p><strong>{name}</strong> → <strong>{label}</strong></p>"
+                ),
+                email_type="partner_status",
+            )
+    except Exception as exc:
+        logger.error(f"Partner-Status-E-Mail fehlgeschlagen: {exc}")
+
+    return {"ok": True, "public_status": new_status.value, "public_status_label": label}
 
 
 # ── Bewerbungsgespräch-Kandidaten (reine IJP-Thematik) ─────────────────────────

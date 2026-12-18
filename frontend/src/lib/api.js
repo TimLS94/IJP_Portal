@@ -774,6 +774,11 @@ export const partnerAPI = {
     axios.post(`${partnerBase()}/partner/${token}/applicants`, data, { headers: partnerHeaders(token) }),
   getApplicantAccess: (token, applicantId) =>
     axios.post(`${partnerBase()}/partner/${token}/applicants/${applicantId}/access`, {}, { headers: partnerHeaders(token) }),
+  // Partner meldet Status (Botschaftstermin/Visum/Reise)
+  getSettableStatuses: (token) =>
+    axios.get(`${partnerBase()}/partner/${token}/settable-statuses`, { headers: partnerHeaders(token) }),
+  setApplicantStatus: (token, applicantId, status) =>
+    axios.post(`${partnerBase()}/partner/${token}/applicants/${applicantId}/status`, { status }, { headers: partnerHeaders(token) }),
   // Bewerbungsgespräch-Kandidaten (nur wenn der Link dafür freigeschaltet ist)
   listInterviewCandidates: (token) =>
     axios.get(`${partnerBase()}/partner/${token}/interview-candidates`, { headers: partnerHeaders(token) }),

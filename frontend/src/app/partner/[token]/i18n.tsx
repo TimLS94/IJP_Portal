@@ -135,6 +135,13 @@ export const PARTNER_STRINGS = {
     // Footer
     footerConfidential: "Diese Seite ist vertraulich und nur für autorisierte Partner bestimmt.",
 
+    // Status an IJP melden
+    reportStatus: "Status an IJP melden",
+    reportStatusHint: "Botschaftstermin, Visum oder Reisedaten – IJP wird benachrichtigt, der Student sieht den Status.",
+    statusNone: "— kein Status —",
+    statusSaved: "Status an IJP gemeldet",
+    statusSaveError: "Status konnte nicht gemeldet werden",
+
     // Positionsarten
     pos_studentenferienjob: "Studentenferienjob",
     pos_saisonjob: "Saisonjob",
@@ -257,6 +264,13 @@ export const PARTNER_STRINGS = {
     deleteCandidateConfirm: "Really delete candidate \"{name}\"?",
 
     footerConfidential: "This page is confidential and intended only for authorized partners.",
+
+    // Report status to IJP
+    reportStatus: "Report status to IJP",
+    reportStatusHint: "Embassy appointment, visa or travel dates – IJP is notified and the student sees the status.",
+    statusNone: "— no status —",
+    statusSaved: "Status reported to IJP",
+    statusSaveError: "Status could not be reported",
 
     pos_studentenferienjob: "Student holiday job",
     pos_saisonjob: "Seasonal job",

@@ -55,7 +55,9 @@ class JobRequestStatus(str, enum.Enum):
     DOCUMENTS_IN_GERMANY = "documents_in_germany"           # Studentenunterlagen in Deutschland
     ZAV_REQUESTED = "zav_requested"                         # ZAV beantragt
     ZAV_COMPLETED = "zav_completed"                         # ZAV abgeschlossen
-    EMBASSY_APPOINTMENT_SET = "embassy_appointment_set"     # Botschaftstermin festgelegt
+    EMBASSY_APPOINTMENT_SET = "embassy_appointment_set"     # Botschaftstermin festgelegt (Legacy, ausgeblendet)
+    EMBASSY_APPOINTMENT_REQUESTED = "embassy_appointment_requested"  # Botschaftstermin beantragt
+    EMBASSY_APPOINTMENT_RECEIVED = "embassy_appointment_received"    # Botschaftstermin erhalten
     VISA_RECEIVED = "visa_received"                         # Visum erhalten
     TRAVEL_DATES_SET = "travel_dates_set"                   # Reisedaten festgelegt
     ARRIVED = "arrived"                                     # Angereist
@@ -91,6 +93,8 @@ JOB_REQUEST_STATUS_LABELS = {
     JobRequestStatus.ZAV_REQUESTED: "ZAV beantragt",
     JobRequestStatus.ZAV_COMPLETED: "ZAV abgeschlossen",
     JobRequestStatus.EMBASSY_APPOINTMENT_SET: "Botschaftstermin festgelegt",
+    JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED: "Botschaftstermin beantragt",
+    JobRequestStatus.EMBASSY_APPOINTMENT_RECEIVED: "Botschaftstermin erhalten",
     JobRequestStatus.VISA_RECEIVED: "Visum erhalten",
     JobRequestStatus.TRAVEL_DATES_SET: "Reisedaten festgelegt",
     JobRequestStatus.ARRIVED: "Angereist",
@@ -124,6 +128,8 @@ JOB_REQUEST_STATUS_COLORS = {
     JobRequestStatus.ZAV_REQUESTED: "blue",
     JobRequestStatus.ZAV_COMPLETED: "indigo",
     JobRequestStatus.EMBASSY_APPOINTMENT_SET: "purple",
+    JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED: "blue",
+    JobRequestStatus.EMBASSY_APPOINTMENT_RECEIVED: "indigo",
     JobRequestStatus.VISA_RECEIVED: "green",
     JobRequestStatus.TRAVEL_DATES_SET: "orange",
     JobRequestStatus.ARRIVED: "green",
@@ -133,14 +139,23 @@ JOB_REQUEST_STATUS_COLORS = {
 }
 
 
+# Interne Status: nur für Admins, dem Bewerber als "In Bearbeitung" maskiert.
+# Botschaftstermin (beantragt/erhalten), Visum erhalten und Reisedaten festgelegt
+# sind BEWUSST NICHT intern: Partner können sie setzen, Student & Admin sehen sie.
 INTERNAL_JOB_REQUEST_STATUSES = frozenset({
     JobRequestStatus.DOCUMENTS_IN_GERMANY,
     JobRequestStatus.ZAV_REQUESTED,
     JobRequestStatus.ZAV_COMPLETED,
-    JobRequestStatus.EMBASSY_APPOINTMENT_SET,
+    JobRequestStatus.EMBASSY_APPOINTMENT_SET,  # Legacy, ausgeblendet
+    JobRequestStatus.ARRIVED,
+})
+
+# Status, die ein freigeschalteter Partner selbst setzen darf (Botschaft/Visum/Reise).
+PARTNER_SETTABLE_STATUSES = frozenset({
+    JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED,
+    JobRequestStatus.EMBASSY_APPOINTMENT_RECEIVED,
     JobRequestStatus.VISA_RECEIVED,
     JobRequestStatus.TRAVEL_DATES_SET,
-    JobRequestStatus.ARRIVED,
 })
 
 
