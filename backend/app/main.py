@@ -572,6 +572,29 @@ def ensure_job_request_public_status_column():
 ensure_job_request_public_status_column()
 
 
+def ensure_job_request_travel_date_column():
+    """Fügt travel_date Spalte zu job_requests hinzu (Reisedatum)."""
+    from sqlalchemy import text
+    db = SessionLocal()
+    try:
+        result = db.execute(text("""
+            SELECT column_name FROM information_schema.columns
+            WHERE table_name = 'job_requests' AND column_name = 'travel_date'
+        """))
+        if not result.fetchone():
+            db.execute(text("ALTER TABLE job_requests ADD COLUMN travel_date TIMESTAMP DEFAULT NULL"))
+            db.commit()
+            logger.info("job_requests: Spalte 'travel_date' hinzugefügt")
+    except Exception as e:
+        db.rollback()
+        logger.debug(f"job_requests travel_date: {e}")
+    finally:
+        db.close()
+
+
+ensure_job_request_travel_date_column()
+
+
 def ensure_job_request_status_enum_values():
     """Ergänzt fehlende Werte im Postgres-Enum 'jobrequeststatus'.
 

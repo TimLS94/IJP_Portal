@@ -52,6 +52,7 @@ interface ApplicantEntry {
   job_request_status_label: string | null;
   job_request_status_color: string | null;
   public_status?: string | null;
+  travel_date?: string | null;
   docs_required_total: number;
   docs_required_uploaded: number;
   docs_complete: boolean;
@@ -147,13 +148,14 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
   const { t, lang } = usePartnerT();
   const [expanded, setExpanded] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
+  const [travelDate, setTravelDate] = useState(entry.travel_date || "");
 
   const settableValues = (settableStatuses || []).map((s) => s.value);
   const currentStatus = entry.public_status && settableValues.includes(entry.public_status) ? entry.public_status : "";
-  const changeStatus = async (value: string) => {
+  const changeStatus = async (value: string, td?: string) => {
     setSavingStatus(true);
     try {
-      await partnerAPI.setApplicantStatus(token, entry.applicant_id, value);
+      await partnerAPI.setApplicantStatus(token, entry.applicant_id, value, td);
       onStatusChanged?.();
     } catch {
       alert(t("statusSaveError"));
@@ -305,7 +307,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
                 <select
                   value={currentStatus}
                   disabled={savingStatus}
-                  onChange={(e) => changeStatus(e.target.value)}
+                  onChange={(e) => changeStatus(e.target.value, e.target.value === "travel_dates_set" ? (travelDate || undefined) : undefined)}
                   className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
                 >
                   <option value="">{t("statusNone")}</option>
@@ -315,6 +317,18 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
                 </select>
                 {savingStatus && <Loader2 className="h-4 w-4 text-blue-600 animate-spin" />}
               </div>
+              {currentStatus === "travel_dates_set" && (
+                <div className="mt-2 flex items-center gap-2">
+                  <label className="text-xs text-gray-500">{t("travelDateLabel")}:</label>
+                  <input
+                    type="date"
+                    value={travelDate ? travelDate.slice(0, 10) : ""}
+                    disabled={savingStatus}
+                    onChange={(e) => { setTravelDate(e.target.value); changeStatus("travel_dates_set", e.target.value || undefined); }}
+                    className="border border-gray-300 rounded-lg px-2.5 py-1 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
+                  />
+                </div>
+              )}
             </div>
           )}
           {entry.doc_checklist_required.length > 0 && (

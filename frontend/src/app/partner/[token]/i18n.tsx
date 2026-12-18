@@ -141,6 +141,7 @@ export const PARTNER_STRINGS = {
     statusNone: "— kein Status —",
     statusSaved: "Status an IJP gemeldet",
     statusSaveError: "Status konnte nicht gemeldet werden",
+    travelDateLabel: "Reisedatum",
 
     // Positionsarten
     pos_studentenferienjob: "Studentenferienjob",
@@ -271,6 +272,7 @@ export const PARTNER_STRINGS = {
     statusNone: "— no status —",
     statusSaved: "Status reported to IJP",
     statusSaveError: "Status could not be reported",
+    travelDateLabel: "Travel date",
 
     pos_studentenferienjob: "Student holiday job",
     pos_saisonjob: "Seasonal job",

@@ -190,6 +190,7 @@ def _build_applicant_entry(applicant: Applicant, db: Session) -> dict:
         "job_request_status_color": status_color,
         # Aktueller öffentlicher Status (für das Partner-Status-Feld: Botschaft/Visum/Reise)
         "public_status": job_request.public_status.value if (job_request and job_request.public_status) else None,
+        "travel_date": (job_request.travel_date.date().isoformat() if (job_request and job_request.travel_date) else None),
         # Dokument-Übersicht
         "docs_required_total": len(doc_checklist_required),
         "docs_required_uploaded": required_count,
@@ -739,6 +740,7 @@ async def partner_applicant_access(token: str, applicant_id: int, request: Reque
 
 class PartnerSetStatusSchema(BaseModel):
     status: Optional[str] = None  # einer von PARTNER_SETTABLE_STATUSES; leer/None = zurücksetzen
+    travel_date: Optional[str] = None  # Reisedatum (bei "Reisedaten festgelegt")
 
 
 @router.get("/partner/{token}/settable-statuses")
@@ -808,6 +810,12 @@ async def partner_set_status(token: str, applicant_id: int, data: PartnerSetStat
         raise HTTPException(status_code=403, detail="Dieser Status darf vom Partner nicht gesetzt werden.")
 
     req.public_status = new_status
+    # Reisedatum bei "Reisedaten festgelegt"
+    if new_status == JobRequestStatus.TRAVEL_DATES_SET and (data.travel_date or "").strip():
+        try:
+            req.travel_date = datetime.fromisoformat(data.travel_date.replace("Z", "+00:00"))
+        except Exception:
+            pass
     db.commit()
 
     label = JOB_REQUEST_STATUS_LABELS.get(new_status)

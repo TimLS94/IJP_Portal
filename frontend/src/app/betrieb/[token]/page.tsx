@@ -18,6 +18,7 @@ interface Student {
   semester_break_start: string | null;
   semester_break_end: string | null;
   available_from: string | null;
+  travel_date: string | null;
   available_until: string | null;
   date_of_birth: string | null;
   field_of_study: string | null;
@@ -59,9 +60,28 @@ function statusPill(status: string | null): string {
   const s = (status || "").toLowerCase();
   if (["placed", "accepted", "contract_signed", "completed", "arrived", "visa_received"].includes(s))
     return "bg-green-100 text-green-800 border-green-200";
-  if (["rejected", "ijp_rejected", "cancelled", "on_hold"].includes(s))
+  if (["rejected", "ijp_rejected", "cancelled", "work_permit_rejected"].includes(s))
     return "bg-red-100 text-red-700 border-red-200";
+  if (s === "on_hold")
+    return "bg-orange-100 text-orange-700 border-orange-200";
   return "bg-blue-100 text-blue-800 border-blue-200";
+}
+
+// Pipeline-Reihenfolge für die Status-Sortierung (unbekannte ans Ende).
+const STATUS_ORDER = [
+  "pending", "ijp_review", "ijp_approved", "ijp_rejected",
+  "searching", "matched", "sent_to_company", "company_review",
+  "interview_scheduled", "interview_done", "accepted", "rejected",
+  "contract_sent", "contract_signed",
+  "work_permit_requested", "work_permit_received", "work_permit_rejected",
+  "embassy_appointment_requested", "embassy_appointment_received",
+  "visa_received", "travel_dates_set",
+  "documents_in_germany", "zav_requested", "zav_completed", "arrived",
+  "placed", "completed", "on_hold", "cancelled", "withdrawn",
+];
+function statusRank(s: string | null): number {
+  const i = STATUS_ORDER.indexOf((s || "").toLowerCase());
+  return i === -1 ? 999 : i;
 }
 
 function fmtDate(iso: string | null): string | null {
@@ -170,6 +190,7 @@ export default function BetriebPortalPage() {
 
   // Karten ein-/ausklappen (standardmäßig eingeklappt)
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [sortBy, setSortBy] = useState<"status" | "name">("status");
   const toggleStudent = (id: number) =>
     setExpanded((prev) => {
       const n = new Set(prev);
@@ -203,7 +224,7 @@ export default function BetriebPortalPage() {
   const exportCsv = () => {
     const rows = data?.students || [];
     if (rows.length === 0) return;
-    const headers = ["Name", "Staatsangehörigkeit", "Alter", "Status", "Stellenart", "Wunschregion", "Studienfach", "Fachsemester", "Studium seit", "Beruf/Qualifikation", "Berufserfahrung (Jahre)", "Deutsch", "Englisch", "Semesterferien", "Verfügbar", "Dokumente"];
+    const headers = ["Name", "Staatsangehörigkeit", "Alter", "Status", "Stellenart", "Wunschregion", "Studienfach", "Fachsemester", "Studium seit", "Beruf/Qualifikation", "Berufserfahrung (Jahre)", "Deutsch", "Englisch", "Semesterferien", "Verfügbar", "Reisedatum", "Dokumente"];
     const esc = (v: string | null | undefined) => {
       const s = (v ?? "").toString().replace(/"/g, '""');
       return /[";\n]/.test(s) ? `"${s}"` : s;
@@ -226,6 +247,7 @@ export default function BetriebPortalPage() {
         langLabel(s.english_level) || "",
         fmtRange(s.semester_break_start, s.semester_break_end) || "",
         fmtRange(s.available_from, s.available_until) || "",
+        fmtDate(s.travel_date) || "",
         String(s.documents.length),
       ].map(esc).join(";");
     });
@@ -292,7 +314,11 @@ export default function BetriebPortalPage() {
   }
 
   // Daten-Ansicht
-  const students = data?.students || [];
+  const students = [...(data?.students || [])].sort((a, b) => {
+    if (sortBy === "name") return (a.name || "").localeCompare(b.name || "");
+    const r = statusRank(a.status) - statusRank(b.status);
+    return r !== 0 ? r : (a.name || "").localeCompare(b.name || "");
+  });
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b">
@@ -312,13 +338,24 @@ export default function BetriebPortalPage() {
             {students.length} {students.length === 1 ? "Kandidat" : "Kandidaten"}
           </div>
           {students.length > 0 && (
-            <button
-              onClick={exportCsv}
-              className="inline-flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50 transition text-gray-700"
-            >
-              <FileSpreadsheet className="h-4 w-4 text-green-600" />
-              CSV-Export
-            </button>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-gray-500">Sortieren:</label>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as "status" | "name")}
+                className="text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-primary-500 outline-none"
+              >
+                <option value="status">Status</option>
+                <option value="name">Name (A–Z)</option>
+              </select>
+              <button
+                onClick={exportCsv}
+                className="inline-flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50 transition text-gray-700"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-green-600" />
+                CSV-Export
+              </button>
+            </div>
           )}
         </div>
 
@@ -371,6 +408,7 @@ export default function BetriebPortalPage() {
                     { label: "Englisch", value: langLabel(s.english_level) },
                     { label: "Semesterferien", value: fmtRange(s.semester_break_start, s.semester_break_end), highlight: true },
                     { label: "Verfügbar", value: fmtRange(s.available_from, s.available_until) },
+                    { label: "Reisedatum", value: fmtDate(s.travel_date), highlight: true },
                   ];
                   const hasAny = rows.some((r) => r.value);
                   return (

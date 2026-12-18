@@ -86,6 +86,7 @@ def _student_entry(req: JobRequest, db: Session) -> dict:
         ),
         "position_type": req.position_type.value if req.position_type else None,
         "preferred_location": req.preferred_location,
+        "travel_date": _iso(req.travel_date),
         # Für Studentenferienjobs geschäftskritisch: wann kann der Student arbeiten?
         "semester_break_start": _iso(a.semester_break_start),
         "semester_break_end": _iso(a.semester_break_end),

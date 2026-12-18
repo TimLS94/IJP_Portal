@@ -226,6 +226,7 @@ export default function AdminJobRequests() {
   const [interviewDate, setInterviewDate] = useState('');
   const [interviewLink, setInterviewLink] = useState('');
   const [contractDate, setContractDate] = useState('');
+  const [travelDate, setTravelDate] = useState('');
   // Unterlagen nachfordern
   const [showReqDocs, setShowReqDocs] = useState(false);
   const [reqDocsTypes, setReqDocsTypes] = useState<string[]>([]);
@@ -514,6 +515,7 @@ export default function AdminJobRequests() {
       setInterviewDate(response.data.request.interview_date ? response.data.request.interview_date.split('T')[0] : '');
       setInterviewLink(response.data.request.interview_link || '');
       setContractDate(response.data.request.contract_date ? response.data.request.contract_date.split('T')[0] : '');
+      setTravelDate(response.data.request.travel_date ? response.data.request.travel_date.split('T')[0] : '');
     } catch (error) {
       toast.error('Fehler beim Laden der Details');
       setSelectedRequest(null);
@@ -556,7 +558,8 @@ export default function AdminJobRequests() {
         matched_job_title: matchedJobTitle || null,
         interview_date: interviewDate || null,
         interview_link: interviewLink || null,
-        contract_date: contractDate || null
+        contract_date: contractDate || null,
+        travel_date: travelDate || null
       });
       if (isInternal && newPublicStatus) {
         toast.success('Status aktualisiert – Bewerber sieht öffentlichen Status, E-Mail gesendet');
@@ -1732,6 +1735,17 @@ export default function AdminJobRequests() {
                             />
                           </div>
                         </div>
+                        {(newStatus === 'travel_dates_set' || newPublicStatus === 'travel_dates_set') && (
+                          <div>
+                            <label className="label text-sm">Reisedatum</label>
+                            <input
+                              type="date"
+                              className="input-styled"
+                              value={travelDate}
+                              onChange={(e) => setTravelDate(e.target.value)}
+                            />
+                          </div>
+                        )}
                         <div>
                           <label className="label text-sm">Interview-Link (Zoom/Teams/Meet)</label>
                           <input

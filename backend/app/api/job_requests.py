@@ -48,6 +48,7 @@ class UpdateJobRequestStatusSchema(BaseModel):
     interview_date: Optional[str] = None  # ISO format date string
     interview_link: Optional[str] = None  # Zoom/Teams/Meet Link
     contract_date: Optional[str] = None   # ISO format date string
+    travel_date: Optional[str] = None     # Reisedatum (bei Status "Reisedaten festgelegt")
 
 
 # ========== DATENSCHUTZ TEXT ==========
@@ -257,6 +258,7 @@ async def get_my_job_requests(
                 "interview_date": req.interview_date,
                 "interview_link": req.interview_link,
                 "contract_date": req.contract_date,
+                "travel_date": req.travel_date,
                 "created_at": req.created_at,
                 "updated_at": req.updated_at,
             }
@@ -724,6 +726,7 @@ async def get_job_request_details(
             "interview_date": req.interview_date,
             "interview_link": req.interview_link,
             "contract_date": req.contract_date,
+            "travel_date": req.travel_date,
             # Intern zugeteilter Arbeitgeber (CRM-Betrieb)
             "assigned_betrieb_id": req.assigned_betrieb_id,
             "assigned_betrieb_name": req.assigned_betrieb.name if req.assigned_betrieb else None,
@@ -950,7 +953,16 @@ async def update_job_request_status(
             req.contract_date = datetime.fromisoformat(data.contract_date.replace('Z', '+00:00'))
         except:
             req.contract_date = None
-    
+    if data.travel_date is not None:
+        from datetime import datetime
+        if (data.travel_date or "").strip():
+            try:
+                req.travel_date = datetime.fromisoformat(data.travel_date.replace('Z', '+00:00'))
+            except Exception:
+                req.travel_date = None
+        else:
+            req.travel_date = None
+
     db.commit()
     db.refresh(req)
     

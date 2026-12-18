@@ -193,6 +193,7 @@ class JobRequest(Base):
     interview_date = Column(DateTime)            # Interviewtermin
     interview_link = Column(String(500))         # Zoom/Teams/Meet Link für Interview
     contract_date = Column(DateTime)             # Vertragsdatum
+    travel_date = Column(DateTime)               # Reisedatum (bei Status "Reisedaten festgelegt")
     
     # Intern zugeteilter Arbeitgeber (aus CRM-Betrieben) – zum Nachverfolgen
     assigned_betrieb_id = Column(Integer, ForeignKey("ijp_betriebe.id", ondelete="SET NULL"), nullable=True)
