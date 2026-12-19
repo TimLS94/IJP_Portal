@@ -767,6 +767,14 @@ export const documentServiceAPI = {
   generate: (templateId, body) => api.post(`/document-service/templates/${templateId}/generate`, body, { responseType: 'blob' }),
 };
 
+// KI-Assistent (Admin) – Antworten mit Werkzeugaufrufen können dauern
+export const aiAssistantAPI = {
+  chat: (message, conversationId) =>
+    api.post('/admin/assistant/chat', { message, conversation_id: conversationId || null }, { timeout: 300000 }),
+  listConversations: () => api.get('/admin/assistant/conversations'),
+  getConversation: (id) => api.get(`/admin/assistant/conversations/${id}`),
+};
+
 // Public: Partner-Ansicht (kein Auth, nur Token)
 // Partner-Session-Token (nach /login bei passwortgeschütztem Link), pro Link-Token isoliert.
 const partnerBase = () => process.env.NEXT_PUBLIC_API_URL || 'https://ijp-portal.onrender.com/api/v1';

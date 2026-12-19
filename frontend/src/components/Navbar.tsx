@@ -34,6 +34,7 @@ import {
   BarChart3,
   Send,
   HelpCircle,
+  Sparkles,
 } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
@@ -252,6 +253,7 @@ export default function Navbar() {
         { to: "/admin/partner-links", icon: Link2, label: "Partner-Links" },
         { to: "/admin/interview-candidates", icon: Calendar, label: "Gesprächs-Kandidaten" },
         { to: "/admin/dokumente", icon: FileText, label: "Dokumentenservice" },
+        { to: "/admin/assistent", icon: Sparkles, label: "KI-Assistent" },
         { to: "/admin/insurance", icon: Heart, label: t("nav.adminInsurance") },
         { to: "/admin/email-blocklist", icon: Shield, label: "E-Mail-Sperrliste" },
         { header: "Verwaltung" },

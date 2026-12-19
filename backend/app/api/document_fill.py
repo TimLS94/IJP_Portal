@@ -108,7 +108,7 @@ def search_applicants(
         query = query.filter(
             (Applicant.first_name.ilike(like)) | (Applicant.last_name.ilike(like))
         )
-    rows = query.order_by(Applicant.created_at.desc()).limit(20).all()
+    rows = query.order_by(Applicant.id.desc()).limit(20).all()
     out = []
     for a in rows:
         user = db.query(User).filter(User.id == a.user_id).first()

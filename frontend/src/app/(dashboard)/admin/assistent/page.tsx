@@ -1,0 +1,262 @@
+"use client";
+
+import { useState, useEffect, useRef, Fragment, ReactNode } from "react";
+import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
+import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck } from "lucide-react";
+import toast from "react-hot-toast";
+
+interface ContractAction {
+  type: "contract_download";
+  label: string;
+  template_id: string;
+  body: Record<string, unknown>;
+}
+interface ToolUse { tool: string; input: Record<string, unknown>; error: boolean; }
+interface ChatMsg { role: "user" | "assistant"; text: string; actions?: ContractAction[]; tools?: ToolUse[]; }
+interface ConvSummary { id: number; title: string; updated_at: string; }
+
+const TOOL_LABELS: Record<string, string> = {
+  search_applicants: "Bewerber gesucht",
+  get_applicant: "Bewerberprofil gelesen",
+  list_job_requests: "Bewerberaufträge gefiltert",
+  job_request_stats: "Statistik berechnet",
+  search_crm_companies: "CRM-Firmen gesucht",
+  crm_overview: "Pipeline gelesen",
+  platform_stats: "Kennzahlen gelesen",
+  search_job_postings: "Stellen gesucht",
+  prepare_contract: "Vertrag vorbereitet",
+};
+
+const EXAMPLES = [
+  "Wie viele Bewerberaufträge haben wir je Status?",
+  "Welche Studenten aus Usbekistan haben Semesterferien im Juli und noch keinen Betrieb?",
+  "Zeig mir die offenen CRM-Aufgaben, überfällige zuerst.",
+  "Erstelle einen deutschen Vermittlungsvertrag für …",
+];
+
+// --- Minimaler, sicherer Markdown-Renderer (nur React-Elemente, kein HTML) ---
+function inline(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|_[^_]+_)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  let i = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const tok = m[0];
+    if (tok.startsWith("**")) out.push(<strong key={i++}>{tok.slice(2, -2)}</strong>);
+    else if (tok.startsWith("`")) out.push(<code key={i++} className="px-1 rounded bg-gray-100 text-[0.9em]">{tok.slice(1, -1)}</code>);
+    else out.push(<em key={i++}>{tok.slice(1, -1)}</em>);
+    last = m.index + tok.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function Markdown({ text }: { text: string }) {
+  const lines = text.split("\n");
+  const blocks: ReactNode[] = [];
+  let i = 0;
+  let k = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim().startsWith("|")) {
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);
+        i++;
+      }
+      const [head, ...body] = rows;
+      blocks.push(
+        <div key={k++} className="overflow-x-auto my-2">
+          <table className="text-sm border-collapse min-w-full">
+            <thead><tr>{head?.map((c, j) => <th key={j} className="border border-gray-200 bg-gray-50 px-2 py-1 text-left font-semibold">{inline(c)}</th>)}</tr></thead>
+            <tbody>{body.map((r, ri) => <tr key={ri}>{r.map((c, j) => <td key={j} className="border border-gray-200 px-2 py-1 align-top">{inline(c)}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+    if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
+      const ordered = /^\s*\d+\./.test(line);
+      const items: string[] = [];
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, ""));
+        i++;
+      }
+      const Tag = ordered ? "ol" : "ul";
+      blocks.push(<Tag key={k++} className={`${ordered ? "list-decimal" : "list-disc"} pl-5 my-1 space-y-0.5`}>{items.map((it, j) => <li key={j}>{inline(it)}</li>)}</Tag>);
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (h) {
+      blocks.push(<p key={k++} className="font-semibold mt-2">{inline(h[2])}</p>);
+      i++;
+      continue;
+    }
+    if (line.trim()) blocks.push(<p key={k++} className="my-1">{inline(line)}</p>);
+    i++;
+  }
+  return <>{blocks}</>;
+}
+
+export default function KIAssistent() {
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [conversations, setConversations] = useState<ConvSummary[]>([]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const loadConversations = () =>
+    aiAssistantAPI.listConversations().then((r) => setConversations(r.data.conversations || [])).catch(() => {});
+
+  useEffect(() => { loadConversations(); }, []);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
+
+  const openConversation = async (id: number) => {
+    try {
+      const r = await aiAssistantAPI.getConversation(id);
+      setConversationId(id);
+      setMessages(r.data.messages || []);
+    } catch {
+      toast.error("Gespräch konnte nicht geladen werden");
+    }
+  };
+
+  const newChat = () => { setConversationId(null); setMessages([]); setInput(""); };
+
+  const send = async (text?: string) => {
+    const msg = (text ?? input).trim();
+    if (!msg || sending) return;
+    setInput("");
+    setMessages((m) => [...m, { role: "user", text: msg }]);
+    setSending(true);
+    try {
+      const r = await aiAssistantAPI.chat(msg, conversationId);
+      const d = r.data;
+      if (!conversationId) { setConversationId(d.conversation_id); loadConversations(); }
+      setMessages((m) => [...m, { role: "assistant", text: d.reply || "(keine Antwort)", actions: d.actions, tools: d.tools_used }]);
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      toast.error(detail || "Assistent nicht erreichbar");
+      setMessages((m) => [...m, { role: "assistant", text: `_Fehler: ${detail || "Anfrage fehlgeschlagen"}_` }]);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const downloadContract = async (a: ContractAction) => {
+    setDownloading(a.label);
+    try {
+      const r = await documentServiceAPI.generate(a.template_id, a.body);
+      const url = URL.createObjectURL(new Blob([r.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${a.label.replace(/[^\wÄÖÜäöüß-]+/g, "_")}.docx`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Vertrag konnte nicht erzeugt werden");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 py-6">
+      <div className="flex items-center gap-3 mb-4">
+        <Sparkles className="h-7 w-7 text-primary-600" />
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">KI-Assistent</h1>
+          <p className="text-sm text-gray-500 flex items-center gap-1">
+            <ShieldCheck className="h-4 w-4 text-green-600" />
+            Nur Lesen + Verträge vorbereiten. Löschen und Benutzerverwaltung sind technisch ausgeschlossen. Jeder Zugriff wird protokolliert.
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-4">
+        <aside className="bg-white rounded-xl border border-gray-200 p-3 h-fit">
+          <button onClick={newChat} className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700">
+            <Plus className="h-4 w-4" /> Neuer Chat
+          </button>
+          <div className="mt-3 space-y-1 max-h-[60vh] overflow-y-auto">
+            {conversations.length === 0 && <p className="text-xs text-gray-400 px-1">Noch keine Gespräche</p>}
+            {conversations.map((c) => (
+              <button key={c.id} onClick={() => openConversation(c.id)}
+                className={`w-full text-left px-2 py-1.5 rounded-lg text-sm flex items-start gap-2 hover:bg-gray-50 ${c.id === conversationId ? "bg-primary-50 text-primary-700" : "text-gray-700"}`}>
+                <MessageSquare className="h-4 w-4 mt-0.5 shrink-0" />
+                <span className="line-clamp-2">{c.title || `Chat #${c.id}`}</span>
+              </button>
+            ))}
+          </div>
+        </aside>
+
+        <section className="bg-white rounded-xl border border-gray-200 flex flex-col h-[75vh]">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {messages.length === 0 && (
+              <div className="text-center text-gray-500 mt-10">
+                <Sparkles className="h-10 w-10 mx-auto text-primary-300 mb-3" />
+                <p className="mb-4">Frag mich etwas zu Bewerbern, Aufträgen, Partnern, CRM oder Kennzahlen.</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {EXAMPLES.map((e) => (
+                    <button key={e} onClick={() => (e.endsWith("…") ? setInput(e.replace("…", "")) : send(e))}
+                      className="text-sm px-3 py-1.5 rounded-full border border-gray-200 hover:border-primary-300 hover:bg-primary-50">
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messages.map((m, idx) => (
+              <div key={idx} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "bg-primary-600 text-white whitespace-pre-wrap" : "bg-gray-50 text-gray-800 border border-gray-100"}`}>
+                  {m.role === "user" ? m.text : <Markdown text={m.text} />}
+                  {m.tools && m.tools.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {m.tools.map((t, j) => (
+                        <span key={j} className={`inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full ${t.error ? "bg-red-50 text-red-600" : "bg-white text-gray-500 border border-gray-200"}`}>
+                          <Wrench className="h-3 w-3" /> {TOOL_LABELS[t.tool] || t.tool}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {m.actions?.map((a, j) => (
+                    <Fragment key={j}>
+                      {a.type === "contract_download" && (
+                        <button onClick={() => downloadContract(a)} disabled={downloading === a.label}
+                          className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-60">
+                          {downloading === a.label ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                          {a.label} (Word)
+                        </button>
+                      )}
+                    </Fragment>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {sending && (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <Loader2 className="h-4 w-4 animate-spin" /> Assistent denkt nach und fragt die Datenbank ab …
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); send(); }} className="border-t border-gray-200 p-3 flex gap-2">
+            <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={2}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
+              placeholder="Frage stellen … (Enter = senden, Shift+Enter = neue Zeile)"
+              className="flex-1 resize-none rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
+            <button type="submit" disabled={sending || !input.trim()}
+              className="px-4 rounded-lg bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50">
+              {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <Send className="h-5 w-5" />}
+            </button>
+          </form>
+        </section>
+      </div>
+    </div>
+  );
+}
