@@ -775,6 +775,7 @@ export const aiAssistantAPI = {
   getConversation: (id) => api.get(`/admin/assistant/conversations/${id}`),
   confirmAction: (id) => api.post(`/admin/assistant/actions/${id}/confirm`, null, { timeout: 300000 }),
   cancelAction: (id) => api.post(`/admin/assistant/actions/${id}/cancel`),
+  getAudit: (limit = 300) => api.get('/admin/assistant/audit', { params: { limit } }),
 };
 
 // Public: Partner-Ansicht (kein Auth, nur Token)

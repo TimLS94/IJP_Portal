@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, Fragment, ReactNode } from "react";
 import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
-import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info } from "lucide-react";
+import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface ContractAction {
@@ -26,6 +26,10 @@ interface StatusAction {
 type Action = ContractAction | StatusAction;
 interface ToolUse { tool: string; input: Record<string, unknown>; error: boolean; }
 interface ChatMsg { role: "user" | "assistant" | "note"; text: string; actions?: Action[]; tools?: ToolUse[]; }
+interface AuditEntry {
+  id: number; created_at: string; user_email: string | null; conversation_id: number | null;
+  tool: string; input: Record<string, unknown> | null; result: string | null; is_error: boolean;
+}
 interface ConvSummary { id: number; title: string; updated_at: string; }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -38,6 +42,7 @@ const TOOL_LABELS: Record<string, string> = {
   platform_stats: "Kennzahlen gelesen",
   search_job_postings: "Stellen gesucht",
   prepare_contract: "Vertrag vorbereitet",
+  confirm_status_change: "Statusänderung bestätigt",
   propose_status_change: "Statusänderung vorgeschlagen",
 };
 
@@ -194,6 +199,23 @@ export default function KIAssistent() {
   const [sending, setSending] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<number | null>(null);
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [view, setView] = useState<"chat" | "audit">("chat");
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  const showAudit = async () => {
+    setView("audit");
+    setAuditLoading(true);
+    try {
+      const r = await aiAssistantAPI.getAudit();
+      setAudit(r.data.entries || []);
+    } catch {
+      toast.error("Protokoll konnte nicht geladen werden");
+    } finally {
+      setAuditLoading(false);
+    }
+  };
   const endRef = useRef<HTMLDivElement>(null);
 
   const loadConversations = () =>
@@ -206,6 +228,8 @@ export default function KIAssistent() {
     try {
       const r = await aiAssistantAPI.getConversation(id);
       setConversationId(id);
+      setView("chat");
+      if (r.data.user_email) setUserEmail(r.data.user_email);
       const msgs: ChatMsg[] = r.data.messages || [];
       const acts: StatusAction[] = r.data.actions || [];
       if (acts.length) msgs.push({ role: "assistant", text: "**Vorschläge in diesem Chat:**", actions: acts });
@@ -215,7 +239,7 @@ export default function KIAssistent() {
     }
   };
 
-  const newChat = () => { setConversationId(null); setMessages([]); setInput(""); };
+  const newChat = () => { setView("chat"); setConversationId(null); setMessages([]); setInput(""); };
 
   const send = async (text?: string) => {
     const msg = (text ?? input).trim();
@@ -226,6 +250,7 @@ export default function KIAssistent() {
     try {
       const r = await aiAssistantAPI.chat(msg, conversationId);
       const d = r.data;
+      if (d.user_email) setUserEmail(d.user_email);
       if (!conversationId) { setConversationId(d.conversation_id); loadConversations(); }
       setMessages((m) => [...m, { role: "assistant", text: d.reply || "(keine Antwort)", actions: d.actions, tools: d.tools_used }]);
     } catch (err: unknown) {
@@ -310,7 +335,51 @@ export default function KIAssistent() {
               </button>
             ))}
           </div>
+          <button onClick={showAudit}
+            className={`mt-3 w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-sm ${view === "audit" ? "border-primary-300 bg-primary-50 text-primary-700" : "border-gray-200 text-gray-700 hover:bg-gray-50"}`}>
+            <ScrollText className="h-4 w-4" /> Protokoll
+          </button>
         </aside>
+
+        {view === "audit" ? (
+        <section className="bg-white rounded-xl border border-gray-200 p-4 h-[75vh] overflow-y-auto">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-semibold text-gray-900">Protokoll aller KI-Aktionen (alle Admins)</h2>
+            <button onClick={showAudit} className="text-sm text-primary-600 hover:underline">Aktualisieren</button>
+          </div>
+          {auditLoading ? (
+            <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Lädt …</div>
+          ) : audit.length === 0 ? (
+            <p className="text-sm text-gray-500">Noch keine Einträge.</p>
+          ) : (
+            <table className="text-xs min-w-full border-collapse">
+              <thead>
+                <tr className="text-left text-gray-500 border-b border-gray-200">
+                  <th className="py-1.5 pr-3">Zeit</th><th className="py-1.5 pr-3">Admin</th>
+                  <th className="py-1.5 pr-3">Aktion</th><th className="py-1.5 pr-3">Details</th><th className="py-1.5">Chat</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.map((e) => (
+                  <tr key={e.id} className={`border-b border-gray-100 align-top ${e.is_error ? "bg-red-50" : ""} ${e.tool === "confirm_status_change" ? "bg-green-50" : ""}`}>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{e.created_at ? new Date(e.created_at).toLocaleString("de-DE") : "–"}</td>
+                    <td className="py-1.5 pr-3">{e.user_email || "–"}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap font-medium">{TOOL_LABELS[e.tool] || e.tool}</td>
+                    <td className="py-1.5 pr-3 text-gray-600 break-all max-w-md">
+                      <code className="text-[11px]">{e.input ? JSON.stringify(e.input) : ""}</code>
+                    </td>
+                    <td className="py-1.5">
+                      {e.conversation_id && e.user_email === userEmail ? (
+                        <button onClick={() => openConversation(e.conversation_id!)} className="text-primary-600 hover:underline">#{e.conversation_id}</button>
+                      ) : e.conversation_id ? `#${e.conversation_id}` : "–"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+        ) : (
 
         <section className="bg-white rounded-xl border border-gray-200 flex flex-col h-[75vh]">
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -332,7 +401,9 @@ export default function KIAssistent() {
               <div key={idx} className="text-center text-xs text-gray-500 italic">{m.text}</div>
             ) : (
               <div key={idx} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "bg-primary-600 text-white whitespace-pre-wrap" : "bg-gray-50 text-gray-800 border border-gray-100"}`}>
+                <div className={`max-w-[90%] ${m.role === "user" ? "text-right" : ""}`}>
+                {m.role === "user" && userEmail && <p className="text-[11px] text-gray-400 mb-0.5 mr-1">{userEmail}</p>}
+                <div className={`text-left rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "bg-primary-600 text-white whitespace-pre-wrap" : "bg-gray-50 text-gray-800 border border-gray-100"}`}>
                   {m.role === "user" ? m.text : <Markdown text={m.text} />}
                   {m.tools && m.tools.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
@@ -359,6 +430,7 @@ export default function KIAssistent() {
                     </Fragment>
                   ))}
                 </div>
+                </div>
               </div>
             ))}
             {sending && (
@@ -379,6 +451,7 @@ export default function KIAssistent() {
             </button>
           </form>
         </section>
+        )}
       </div>
     </div>
   );
