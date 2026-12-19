@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, Fragment, ReactNode } from "react";
 import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
-import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck } from "lucide-react";
+import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface ContractAction {
@@ -11,8 +11,21 @@ interface ContractAction {
   template_id: string;
   body: Record<string, unknown>;
 }
+interface StatusRow {
+  job_request_id: number; name: string; old_status: string | null; new_status: string;
+  old_public_status: string | null; new_public_status: string | null; student_notified: boolean; unchanged: boolean;
+}
+interface StatusAction {
+  type: "confirm_status_change";
+  action_id: number;
+  summary: string;
+  rows: StatusRow[];
+  state: "pending" | "running" | "confirmed" | "cancelled" | "failed" | "expired";
+  result?: { done: number[]; failed: { job_request_id: number; error: string }[] } | null;
+}
+type Action = ContractAction | StatusAction;
 interface ToolUse { tool: string; input: Record<string, unknown>; error: boolean; }
-interface ChatMsg { role: "user" | "assistant"; text: string; actions?: ContractAction[]; tools?: ToolUse[]; }
+interface ChatMsg { role: "user" | "assistant" | "note"; text: string; actions?: Action[]; tools?: ToolUse[]; }
 interface ConvSummary { id: number; title: string; updated_at: string; }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -25,6 +38,7 @@ const TOOL_LABELS: Record<string, string> = {
   platform_stats: "Kennzahlen gelesen",
   search_job_postings: "Stellen gesucht",
   prepare_contract: "Vertrag vorbereitet",
+  propose_status_change: "Statusänderung vorgeschlagen",
 };
 
 const EXAMPLES = [
@@ -32,6 +46,7 @@ const EXAMPLES = [
   "Welche Studenten aus Usbekistan haben Semesterferien im Juli und noch keinen Betrieb?",
   "Zeig mir die offenen CRM-Aufgaben, überfällige zuerst.",
   "Erstelle einen deutschen Vermittlungsvertrag für …",
+  "Setze für … den Status auf Visum erhalten",
 ];
 
 // --- Minimaler, sicherer Markdown-Renderer (nur React-Elemente, kein HTML) ---
@@ -101,6 +116,76 @@ function Markdown({ text }: { text: string }) {
   return <>{blocks}</>;
 }
 
+const STATE_BADGE: Record<StatusAction["state"], { label: string; cls: string }> = {
+  pending: { label: "Wartet auf Bestätigung", cls: "bg-amber-100 text-amber-800" },
+  running: { label: "Wird ausgeführt …", cls: "bg-blue-100 text-blue-800" },
+  confirmed: { label: "Ausgeführt", cls: "bg-green-100 text-green-800" },
+  cancelled: { label: "Verworfen", cls: "bg-gray-100 text-gray-600" },
+  failed: { label: "Fehlgeschlagen", cls: "bg-red-100 text-red-700" },
+  expired: { label: "Abgelaufen", cls: "bg-gray-100 text-gray-600" },
+};
+
+function StatusCard({ action, onConfirm, onCancel, busy }: {
+  action: StatusAction; onConfirm: () => void; onCancel: () => void; busy: boolean;
+}) {
+  const notified = action.rows.filter((r) => r.student_notified).length;
+  const badge = STATE_BADGE[action.state] || STATE_BADGE.pending;
+  const failed = new Map((action.result?.failed || []).map((f) => [f.job_request_id, f.error]));
+  return (
+    <div className="mt-3 rounded-xl border border-amber-200 bg-white p-3">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <p className="font-semibold text-gray-900">Statusänderung: {action.summary}</p>
+        <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${badge.cls}`}>{badge.label}</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="text-xs min-w-full border-collapse">
+          <thead>
+            <tr className="text-left text-gray-500">
+              <th className="py-1 pr-3">Auftrag</th><th className="py-1 pr-3">Name</th>
+              <th className="py-1 pr-3">Bisher</th><th className="py-1 pr-3">Neu</th><th className="py-1">E-Mail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {action.rows.map((r) => (
+              <tr key={r.job_request_id} className="border-t border-gray-100">
+                <td className="py-1 pr-3">#{r.job_request_id}</td>
+                <td className="py-1 pr-3">{r.name}</td>
+                <td className="py-1 pr-3 text-gray-500">{r.old_status || "–"}{r.old_public_status ? ` (sichtbar: ${r.old_public_status})` : ""}</td>
+                <td className="py-1 pr-3 font-medium">
+                  {r.new_status}{r.new_public_status ? ` (sichtbar: ${r.new_public_status})` : ""}
+                  {r.unchanged && <span className="ml-1 text-gray-400">(unverändert)</span>}
+                  {failed.has(r.job_request_id) && <span className="ml-1 text-red-600">– {failed.get(r.job_request_id)}</span>}
+                </td>
+                <td className="py-1">{r.student_notified ? <Mail className="h-3.5 w-3.5 text-blue-600" /> : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {action.state === "pending" && (
+        <>
+          <p className="mt-2 text-xs text-gray-500 flex items-center gap-1">
+            <Info className="h-3.5 w-3.5" />
+            {notified > 0
+              ? `${notified} Student(en) bekommen eine E-Mail (und ggf. der Partner), wie bei manueller Änderung.`
+              : "Keine E-Mail an Studenten (interner Status)."}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button onClick={onConfirm} disabled={busy}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-60">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Bestätigen & ausführen
+            </button>
+            <button onClick={onCancel} disabled={busy}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 disabled:opacity-60">
+              <XCircle className="h-4 w-4" /> Verwerfen
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function KIAssistent() {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [conversationId, setConversationId] = useState<number | null>(null);
@@ -108,6 +193,7 @@ export default function KIAssistent() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   const loadConversations = () =>
@@ -120,7 +206,10 @@ export default function KIAssistent() {
     try {
       const r = await aiAssistantAPI.getConversation(id);
       setConversationId(id);
-      setMessages(r.data.messages || []);
+      const msgs: ChatMsg[] = r.data.messages || [];
+      const acts: StatusAction[] = r.data.actions || [];
+      if (acts.length) msgs.push({ role: "assistant", text: "**Vorschläge in diesem Chat:**", actions: acts });
+      setMessages(msgs);
     } catch {
       toast.error("Gespräch konnte nicht geladen werden");
     }
@@ -145,6 +234,34 @@ export default function KIAssistent() {
       setMessages((m) => [...m, { role: "assistant", text: `_Fehler: ${detail || "Anfrage fehlgeschlagen"}_` }]);
     } finally {
       setSending(false);
+    }
+  };
+
+  const updateStatusAction = (updated: StatusAction) =>
+    setMessages((ms) => ms.map((m) => ({
+      ...m,
+      actions: m.actions?.map((a) => (a.type === "confirm_status_change" && a.action_id === updated.action_id ? updated : a)),
+    })));
+
+  const resolveAction = async (a: StatusAction, confirm: boolean) => {
+    setActionBusy(a.action_id);
+    if (confirm) updateStatusAction({ ...a, state: "running" });
+    try {
+      const r = confirm ? await aiAssistantAPI.confirmAction(a.action_id) : await aiAssistantAPI.cancelAction(a.action_id);
+      updateStatusAction(r.data);
+      if (confirm) {
+        const failedCount = r.data.result?.failed?.length || 0;
+        if (failedCount) toast.error(`${failedCount} Änderung(en) fehlgeschlagen`);
+        else toast.success("Status geändert");
+      } else {
+        toast("Vorschlag verworfen");
+      }
+    } catch (err: unknown) {
+      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+      toast.error(detail || "Aktion fehlgeschlagen");
+      updateStatusAction({ ...a, state: detail?.includes("abgelaufen") ? "expired" : a.state });
+    } finally {
+      setActionBusy(null);
     }
   };
 
@@ -173,7 +290,7 @@ export default function KIAssistent() {
           <h1 className="text-2xl font-bold text-gray-900">KI-Assistent</h1>
           <p className="text-sm text-gray-500 flex items-center gap-1">
             <ShieldCheck className="h-4 w-4 text-green-600" />
-            Nur Lesen + Verträge vorbereiten. Löschen und Benutzerverwaltung sind technisch ausgeschlossen. Jeder Zugriff wird protokolliert.
+            Lesen, Verträge vorbereiten, Status ändern nur nach deiner Bestätigung. Löschen und Benutzerverwaltung sind technisch ausgeschlossen. Alles wird protokolliert.
           </p>
         </div>
       </div>
@@ -211,7 +328,9 @@ export default function KIAssistent() {
                 </div>
               </div>
             )}
-            {messages.map((m, idx) => (
+            {messages.map((m, idx) => m.role === "note" ? (
+              <div key={idx} className="text-center text-xs text-gray-500 italic">{m.text}</div>
+            ) : (
               <div key={idx} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "bg-primary-600 text-white whitespace-pre-wrap" : "bg-gray-50 text-gray-800 border border-gray-100"}`}>
                   {m.role === "user" ? m.text : <Markdown text={m.text} />}
@@ -226,6 +345,10 @@ export default function KIAssistent() {
                   )}
                   {m.actions?.map((a, j) => (
                     <Fragment key={j}>
+                      {a.type === "confirm_status_change" && (
+                        <StatusCard action={a} busy={actionBusy === a.action_id}
+                          onConfirm={() => resolveAction(a, true)} onCancel={() => resolveAction(a, false)} />
+                      )}
                       {a.type === "contract_download" && (
                         <button onClick={() => downloadContract(a)} disabled={downloading === a.label}
                           className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-60">

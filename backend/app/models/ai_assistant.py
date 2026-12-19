@@ -29,3 +29,21 @@ class AIToolAuditLog(Base):
     result_summary = Column(Text, nullable=True)
     is_error = Column(Integer, nullable=False, default=0)
     created_at = Column(DateTime(timezone=True), default=utc_now)
+
+
+class AIPendingAction(Base):
+    """Vom Assistenten vorgeschlagene Änderung. Wird NIE vom Modell selbst
+    ausgeführt, sondern erst, wenn der Admin im Chat auf „Bestätigen“ klickt."""
+    __tablename__ = "ai_pending_actions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    conversation_id = Column(Integer, ForeignKey("ai_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    action_type = Column(String(50), nullable=False)          # z.B. "status_change"
+    payload = Column(JSON, nullable=False)                    # Parameter der Änderung
+    preview = Column(JSON, nullable=True)                     # Vorschau-Zeilen für die Anzeige
+    summary = Column(String(500), nullable=True)
+    state = Column(String(20), nullable=False, default="pending")  # pending|confirmed|cancelled|failed|expired
+    result = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)

@@ -773,6 +773,8 @@ export const aiAssistantAPI = {
     api.post('/admin/assistant/chat', { message, conversation_id: conversationId || null }, { timeout: 300000 }),
   listConversations: () => api.get('/admin/assistant/conversations'),
   getConversation: (id) => api.get(`/admin/assistant/conversations/${id}`),
+  confirmAction: (id) => api.post(`/admin/assistant/actions/${id}/confirm`, null, { timeout: 300000 }),
+  cancelAction: (id) => api.post(`/admin/assistant/actions/${id}/cancel`),
 };
 
 // Public: Partner-Ansicht (kein Auth, nur Token)
