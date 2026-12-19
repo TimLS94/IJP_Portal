@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Fragment } from "react";
 import { useParams } from "next/navigation";
 import { betriebPortalAPI } from "@/lib/api";
 import { getNationalityLabel } from "@/data/nationalities";
-import { Lock, Loader2, FileText, Download, Users, AlertCircle, ShieldCheck, ChevronDown, FileDown, FileSpreadsheet } from "lucide-react";
+import { Lock, Loader2, FileText, Download, Users, AlertCircle, ShieldCheck, ChevronDown, FileDown, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown, Search } from "lucide-react";
 
 interface PortalDoc { id: number; type: string | null; name: string; size: number | null; }
 interface Student {
@@ -190,7 +190,12 @@ export default function BetriebPortalPage() {
 
   // Karten ein-/ausklappen (standardmäßig eingeklappt)
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [sortBy, setSortBy] = useState<"status" | "name">("status");
+  type SortKey = "name" | "nationality" | "status" | "position" | "semester" | "travel" | "german" | "docs";
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "status", dir: 1 });
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s.key === key ? { key, dir: (s.dir === 1 ? -1 : 1) as 1 | -1 } : { key, dir: 1 }));
   const toggleStudent = (id: number) =>
     setExpanded((prev) => {
       const n = new Set(prev);
@@ -314,15 +319,54 @@ export default function BetriebPortalPage() {
   }
 
   // Daten-Ansicht
-  const students = [...(data?.students || [])].sort((a, b) => {
-    if (sortBy === "name") return (a.name || "").localeCompare(b.name || "");
-    const r = statusRank(a.status) - statusRank(b.status);
-    return r !== 0 ? r : (a.name || "").localeCompare(b.name || "");
-  });
+  const GERMAN_RANK: Record<string, number> = { a1: 1, a2: 2, b1: 3, b2: 4, c1: 5, c2: 6, native: 7 };
+  const tsOf = (iso: string | null) => (iso ? new Date(iso).getTime() || 0 : 0);
+  const natLabel = (s: Student) => (s.nationality != null ? getNationalityLabel(s.nationality, "de") || "" : "");
+  const posLabel = (s: Student) => (s.position_type ? POSITION_LABELS[s.position_type] || s.position_type : "");
+
+  const allStudents = data?.students || [];
+  const statusOptions = Array.from(
+    new Map(allStudents.filter((s) => s.status).map((s) => [s.status as string, s.status_label || (s.status as string)])).entries()
+  ).sort((a, b) => statusRank(a[0]) - statusRank(b[0]));
+
+  const q = query.trim().toLowerCase();
+  const students = allStudents
+    .filter((s) => !statusFilter || s.status === statusFilter)
+    .filter((s) => !q || `${s.name} ${natLabel(s)} ${s.field_of_study || ""} ${s.profession || ""}`.toLowerCase().includes(q))
+    .sort((a, b) => {
+      const d = sort.dir;
+      // Fehlende Werte immer ans Ende
+      const cmpNum = (x: number, y: number, missX: boolean, missY: boolean) =>
+        missX && missY ? 0 : missX ? 1 : missY ? -1 : (x - y) * d;
+      let r = 0;
+      switch (sort.key) {
+        case "name": r = (a.name || "").localeCompare(b.name || "") * d; break;
+        case "nationality": r = natLabel(a).localeCompare(natLabel(b)) * d; break;
+        case "status": r = (statusRank(a.status) - statusRank(b.status)) * d; break;
+        case "position": r = posLabel(a).localeCompare(posLabel(b)) * d; break;
+        case "semester": r = cmpNum(tsOf(a.semester_break_start), tsOf(b.semester_break_start), !a.semester_break_start, !b.semester_break_start); break;
+        case "travel": r = cmpNum(tsOf(a.travel_date), tsOf(b.travel_date), !a.travel_date, !b.travel_date); break;
+        case "german": r = cmpNum(GERMAN_RANK[a.german_level || ""] || 0, GERMAN_RANK[b.german_level || ""] || 0, !a.german_level, !b.german_level); break;
+        case "docs": r = (a.documents.length - b.documents.length) * d; break;
+      }
+      return r !== 0 ? r : (a.name || "").localeCompare(b.name || "");
+    });
+
+  const Th = ({ k, label, className = "" }: { k: SortKey; label: string; className?: string }) => (
+    <th className={`px-3 py-2.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap ${className}`}>
+      <button onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-primary-700">
+        {label}
+        {sort.key === k
+          ? (sort.dir === 1 ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />)
+          : <ArrowUpDown className="h-3.5 w-3.5 text-gray-300" />}
+      </button>
+    </th>
+  );
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b">
-        <div className="max-w-4xl mx-auto px-4 py-4 flex items-center gap-3">
+        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center gap-3">
           <ShieldCheck className="h-6 w-6 text-primary-600" />
           <div>
             <h1 className="font-bold text-gray-900 leading-tight">{betriebName || "Betrieb-Portal"}</h1>
@@ -331,23 +375,39 @@ export default function BetriebPortalPage() {
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 py-6">
+      <main className="max-w-7xl mx-auto px-4 py-6">
         <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
           <div className="flex items-center gap-2 text-sm text-gray-500">
             <Users className="h-4 w-4" />
-            {students.length} {students.length === 1 ? "Kandidat" : "Kandidaten"}
+            {students.length === allStudents.length
+              ? `${allStudents.length} ${allStudents.length === 1 ? "Kandidat" : "Kandidaten"}`
+              : `${students.length} von ${allStudents.length} Kandidaten`}
           </div>
-          {students.length > 0 && (
-            <div className="flex items-center gap-2">
-              <label className="text-xs text-gray-500">Sortieren:</label>
+          {allStudents.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="relative">
+                <Search className="h-4 w-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Suchen…"
+                  className="text-sm border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 bg-white w-44 focus:ring-2 focus:ring-primary-500 outline-none"
+                />
+              </div>
               <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as "status" | "name")}
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
                 className="text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-primary-500 outline-none"
               >
-                <option value="status">Status</option>
-                <option value="name">Name (A–Z)</option>
+                <option value="">Alle Status</option>
+                {statusOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
+              <button
+                onClick={() => setExpanded(expanded.size > 0 ? new Set() : new Set(students.map((s) => s.request_id)))}
+                className="text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700"
+              >
+                {expanded.size > 0 ? "Alle zuklappen" : "Alle aufklappen"}
+              </button>
               <button
                 onClick={exportCsv}
                 className="inline-flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50 transition text-gray-700"
@@ -359,44 +419,34 @@ export default function BetriebPortalPage() {
           )}
         </div>
 
-        {students.length === 0 ? (
+        {allStudents.length === 0 ? (
           <div className="bg-white rounded-xl border p-8 text-center text-gray-500">
             Aktuell sind Ihnen keine Kandidaten zugeordnet.
           </div>
         ) : (
-          <div className="space-y-4">
-            {students.map((s) => {
-              const isOpen = expanded.has(s.request_id);
-              return (
-              <div key={s.request_id} className="bg-white rounded-xl border overflow-hidden">
-                {/* Kopf – anklickbar zum Auf-/Zuklappen */}
-                <button
-                  onClick={() => toggleStudent(s.request_id)}
-                  className="w-full flex items-center justify-between gap-3 p-5 text-left hover:bg-gray-50 transition"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ChevronDown className={`h-5 w-5 text-gray-400 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
-                    <div className="min-w-0">
-                      <h2 className="font-semibold text-gray-900 truncate">{s.name}</h2>
-                      <p className="text-xs text-gray-500 truncate">
-                        {[
-                          s.nationality != null ? getNationalityLabel(s.nationality, "de") : null,
-                          s.documents.length > 0 ? `${s.documents.length} Dokument(e)` : null,
-                        ].filter(Boolean).join(" · ")}
-                      </p>
-                    </div>
-                  </div>
-                  <span className={`text-xs px-2.5 py-1 rounded-full border shrink-0 ${statusPill(s.status)}`}>
-                    {s.status_label || "—"}
-                  </span>
-                </button>
-
-                {/* Details – nur wenn aufgeklappt */}
-                {isOpen && (() => {
+          <div className="bg-white rounded-xl border overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-gray-50 border-b">
+                <tr>
+                  <th className="w-8" />
+                  <Th k="name" label="Name" />
+                  <Th k="nationality" label="Nationalität" />
+                  <Th k="position" label="Stellenart" />
+                  <Th k="german" label="Deutsch" />
+                  <Th k="semester" label="Semesterferien" />
+                  <Th k="travel" label="Reisedatum" />
+                  <Th k="docs" label="Unterlagen" />
+                  <Th k="status" label="Status" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {students.length === 0 && (
+                  <tr><td colSpan={9} className="px-3 py-8 text-center text-gray-400">Keine Treffer für Suche/Filter.</td></tr>
+                )}
+                {students.map((s) => {
+                  const isOpen = expanded.has(s.request_id);
                   const age = ageFrom(s.date_of_birth);
                   const rows: { label: string; value: string | null; highlight?: boolean }[] = [
-                    { label: "Staatsangehörigkeit", value: s.nationality != null ? (getNationalityLabel(s.nationality, "de") || null) : null },
-                    { label: "Stellenart", value: s.position_type ? (POSITION_LABELS[s.position_type] || s.position_type) : null },
                     { label: "Alter", value: age != null ? `${age} Jahre` : null },
                     { label: "Wunschregion", value: s.preferred_location },
                     { label: "Studienfach", value: s.field_of_study },
@@ -412,49 +462,87 @@ export default function BetriebPortalPage() {
                   ];
                   const hasAny = rows.some((r) => r.value);
                   return (
-                  <div className="px-5 pb-5 pt-0">
-                    {hasAny ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
-                        {rows.map((r) => <InfoRow key={r.label} label={r.label} value={r.value} highlight={r.highlight} />)}
-                      </div>
-                    ) : (
-                      <p className="text-sm text-gray-400">Keine weiteren Angaben hinterlegt.</p>
-                    )}
-
-                    {s.documents.length > 0 && (
-                      <div className="mt-4 border-t pt-3">
-                        <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                          <p className="text-xs font-medium text-gray-500">Freigegebene Dokumente</p>
-                          <button
-                            onClick={() => downloadStudentZip(s)}
-                            disabled={zipLoading.has(s.request_id)}
-                            className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border border-gray-200 hover:border-primary-400 hover:bg-primary-50 transition text-gray-700 disabled:opacity-50"
-                          >
-                            {zipLoading.has(s.request_id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-                            Alle als ZIP
-                          </button>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {s.documents.map((d) => (
-                            <button
-                              key={d.id}
-                              onClick={() => openDoc(d.id)}
-                              className="inline-flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border border-gray-200 hover:border-primary-400 hover:bg-primary-50 transition"
-                            >
-                              <FileText className="h-4 w-4 text-gray-500" />
-                              <span className="truncate max-w-[200px]">{d.name}</span>
-                              <Download className="h-4 w-4 text-gray-400" />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                    <Fragment key={s.request_id}>
+                      <tr
+                        onClick={() => toggleStudent(s.request_id)}
+                        className={`cursor-pointer hover:bg-gray-50 ${isOpen ? "bg-primary-50/40" : ""}`}
+                      >
+                        <td className="pl-3 py-3">
+                          <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
+                        </td>
+                        <td className="px-3 py-3 font-medium text-gray-900 whitespace-nowrap">{s.name}</td>
+                        <td className="px-3 py-3 text-gray-600 whitespace-nowrap">{natLabel(s) || "—"}</td>
+                        <td className="px-3 py-3 text-gray-600 whitespace-nowrap">{posLabel(s) || "—"}</td>
+                        <td className="px-3 py-3 text-gray-600">{langLabel(s.german_level) || "—"}</td>
+                        <td className="px-3 py-3 text-gray-600 whitespace-nowrap">{fmtRange(s.semester_break_start, s.semester_break_end) || "—"}</td>
+                        <td className="px-3 py-3 text-gray-600 whitespace-nowrap">{fmtDate(s.travel_date) || "—"}</td>
+                        <td className="px-3 py-3 text-gray-600">
+                          {s.documents.length > 0 ? (
+                            <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5 text-gray-400" />{s.documents.length}</span>
+                          ) : "—"}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={`text-xs px-2.5 py-1 rounded-full border whitespace-nowrap ${statusPill(s.status)}`}>
+                            {s.status_label || "—"}
+                          </span>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="bg-gray-50/60">
+                          <td />
+                          <td colSpan={8} className="px-3 pt-2 pb-5">
+                            <div className="grid md:grid-cols-2 gap-6">
+                              <div>
+                                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Infos</p>
+                                {hasAny ? (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+                                    {rows.map((r) => <InfoRow key={r.label} label={r.label} value={r.value} highlight={r.highlight} />)}
+                                  </div>
+                                ) : (
+                                  <p className="text-sm text-gray-400">Keine weiteren Angaben hinterlegt.</p>
+                                )}
+                              </div>
+                              <div>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Freigegebene Unterlagen</p>
+                                  {s.documents.length > 0 && (
+                                    <button
+                                      onClick={(e) => { e.stopPropagation(); downloadStudentZip(s); }}
+                                      disabled={zipLoading.has(s.request_id)}
+                                      className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50 transition text-gray-700 disabled:opacity-50"
+                                    >
+                                      {zipLoading.has(s.request_id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                                      Alle als ZIP
+                                    </button>
+                                  )}
+                                </div>
+                                {s.documents.length === 0 ? (
+                                  <p className="text-sm text-gray-400">Noch keine Unterlagen freigegeben.</p>
+                                ) : (
+                                  <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg bg-white">
+                                    {s.documents.map((d) => (
+                                      <button
+                                        key={d.id}
+                                        onClick={(e) => { e.stopPropagation(); openDoc(d.id); }}
+                                        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-primary-50 transition"
+                                      >
+                                        <FileText className="h-4 w-4 text-gray-400 shrink-0" />
+                                        <span className="truncate flex-1">{d.name}</span>
+                                        <Download className="h-4 w-4 text-gray-400 shrink-0" />
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
-                })()}
-              </div>
-              );
-            })}
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </main>
