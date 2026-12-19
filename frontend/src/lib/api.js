@@ -769,8 +769,9 @@ export const documentServiceAPI = {
 
 // KI-Assistent (Admin) – Antworten mit Werkzeugaufrufen können dauern
 export const aiAssistantAPI = {
-  chat: (message, conversationId) =>
-    api.post('/admin/assistant/chat', { message, conversation_id: conversationId || null }, { timeout: 300000 }),
+  chat: (message, conversationId, model = 'sonnet') =>
+    api.post('/admin/assistant/chat', { message, conversation_id: conversationId || null, model }, { timeout: 300000 }),
+  getCosts: (conversationId) => api.get('/admin/assistant/costs', { params: conversationId ? { conversation_id: conversationId } : {} }),
   listConversations: () => api.get('/admin/assistant/conversations'),
   getConversation: (id) => api.get(`/admin/assistant/conversations/${id}`),
   confirmAction: (id) => api.post(`/admin/assistant/actions/${id}/confirm`, null, { timeout: 300000 }),

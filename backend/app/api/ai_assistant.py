@@ -41,7 +41,36 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin/assistant", tags=["ai-assistant"])
 
-MODEL = "claude-opus-5-5"
+# Standard: Sonnet 5.5 (günstig). Für komplexe Fragen kann der Admin im Chat Opus wählen.
+MODELS = {
+    "sonnet": {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5"},
+    "opus": {"id": "claude-opus-5-5", "label": "Opus 5.5"},
+}
+DEFAULT_MODEL_KEY = "sonnet"
+
+# Preise in USD pro 1 Mio. Tokens (Anthropic-Listenpreise, Stand 12/2026).
+# Cache-Schreiben (5 min) = 1,25 x Input.
+PRICES = {
+    "claude-sonnet-5-5": {"in": 2.00, "out": 10.00, "cache_read": 0.10, "cache_write": 2.50},
+    "claude-opus-5-5": {"in": 4.00, "out": 20.00, "cache_read": 0.20, "cache_write": 5.00},
+}
+COST_TOOL_NAME = "chat_turn"  # Protokoll-Eintrag mit Tokens + Kosten pro Antwort
+
+
+def _usage_cost(model_id: str, usage: Any) -> tuple[dict, float]:
+    """Tokens einer Antwort + Kosten in USD (bei unbekanntem Modell: Opus-Preis als Obergrenze)."""
+    def n(name: str) -> int:
+        return int(getattr(usage, name, 0) or 0)
+    tokens = {
+        "input": n("input_tokens"),
+        "output": n("output_tokens"),
+        "cache_read": n("cache_read_input_tokens"),
+        "cache_write": n("cache_creation_input_tokens"),
+    }
+    price = PRICES.get(model_id) or PRICES["claude-opus-5-5"]
+    usd = (tokens["input"] * price["in"] + tokens["output"] * price["out"]
+           + tokens["cache_read"] * price["cache_read"] + tokens["cache_write"] * price["cache_write"]) / 1_000_000
+    return tokens, usd
 MAX_TOOL_ROUNDS = 12
 MAX_ROWS = 100
 
@@ -738,7 +767,11 @@ def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
 
 
-def _agent_turn(db: Session, conv: AIConversation, user: User) -> dict:
+def _agent_turn(db: Session, conv: AIConversation, user: User, model_key: str = DEFAULT_MODEL_KEY) -> dict:
+    model_id = MODELS.get(model_key, MODELS[DEFAULT_MODEL_KEY])["id"]
+    total_tokens = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
+    total_usd = 0.0
+    served_by: set = set()
     client = _client()
     messages: list = list(conv.messages or [])
     ctx: dict = {"actions": [], "conversation_id": conv.id, "user_id": user.id}
@@ -748,7 +781,7 @@ def _agent_turn(db: Session, conv: AIConversation, user: User) -> dict:
     use_fallbacks = True
     for _ in range(MAX_TOOL_ROUNDS):
         params = dict(
-            model=MODEL,
+            model=model_id,
             max_tokens=16000,
             # System-Prompt bleibt byte-gleich (Datum steht in der Nutzernachricht),
             # damit Verlauf + Prompt-Cache stabil bleiben.
@@ -792,6 +825,14 @@ def _agent_turn(db: Session, conv: AIConversation, user: User) -> dict:
         except anthropic.APIConnectionError:
             raise HTTPException(status_code=502, detail="KI-Dienst nicht erreichbar.")
 
+        # Kosten mitzählen (Preis nach tatsächlich antwortendem Modell, z.B. nach Fallback)
+        answered_by = getattr(response, "model", None) or model_id
+        served_by.add(answered_by)
+        tok, usd = _usage_cost(answered_by, getattr(response, "usage", None))
+        for k in total_tokens:
+            total_tokens[k] += tok[k]
+        total_usd += usd
+
         messages.append({"role": "assistant", "content": [_block_to_dict(b) for b in response.content]})
         text = "\n".join(b.text for b in response.content if getattr(b, "type", None) == "text").strip()
 
@@ -824,8 +865,19 @@ def _agent_turn(db: Session, conv: AIConversation, user: User) -> dict:
         final_text = "Ich habe zu viele Schritte gebraucht und abgebrochen. Bitte die Frage enger formulieren."
 
     conv.messages = messages
+    cost = {
+        "model": model_id,
+        "model_label": MODELS.get(model_key, MODELS[DEFAULT_MODEL_KEY])["label"],
+        "served_by": sorted(served_by),
+        "tokens": total_tokens,
+        "usd": round(total_usd, 4),
+    }
+    db.add(AIToolAuditLog(
+        conversation_id=conv.id, user_id=user.id, tool_name=COST_TOOL_NAME,
+        tool_input=cost, result_summary=f"{total_usd:.4f} USD", is_error=0,
+    ))
     db.commit()
-    return {"reply": final_text, "actions": ctx["actions"], "tools_used": tool_log}
+    return {"reply": final_text, "actions": ctx["actions"], "tools_used": tool_log, "cost": cost}
 
 
 # ---------------------------------------------------------------------------
@@ -840,6 +892,7 @@ ACTION_TTL = timedelta(hours=24)
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=8000)
     conversation_id: Optional[int] = None
+    model: str = Field(DEFAULT_MODEL_KEY, pattern="^(sonnet|opus)$")
 
 
 def _own_conversation(db: Session, conv_id: int, user: User) -> AIConversation:
@@ -888,7 +941,7 @@ def chat(data: ChatRequest, db: Session = Depends(get_db), current_user: User = 
         {"type": "text", "text": f"{DATE_NOTE_PREFIX} {today})"},
         {"type": "text", "text": data.message},
     ]}]
-    result = _agent_turn(db, conv, current_user)
+    result = _agent_turn(db, conv, current_user, data.model)
     return {"conversation_id": conv.id, "user_email": current_user.email, **result}
 
 
@@ -1037,3 +1090,31 @@ def audit_log(
         "result": r.result_summary,
         "is_error": bool(r.is_error),
     } for r, email in rows]}
+
+
+def _sum_cost(db: Session, *filters) -> float:
+    rows = db.query(AIToolAuditLog.tool_input).filter(AIToolAuditLog.tool_name == COST_TOOL_NAME, *filters).all()
+    return round(sum(float((r[0] or {}).get("usd", 0) or 0) for r in rows), 4)
+
+
+@router.get("/costs")
+def costs(
+    conversation_id: Optional[int] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Grobe KI-Kosten: heute, diesen Monat (alle Admins), eigener Monat, optional ein Chat."""
+    now = datetime.now(timezone.utc)
+    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    month_start = day_start.replace(day=1)
+    out = {
+        "today_usd": _sum_cost(db, AIToolAuditLog.created_at >= day_start),
+        "month_usd": _sum_cost(db, AIToolAuditLog.created_at >= month_start),
+        "my_month_usd": _sum_cost(db, AIToolAuditLog.created_at >= month_start, AIToolAuditLog.user_id == current_user.id),
+        "default_model": DEFAULT_MODEL_KEY,
+        "models": [{"key": k, "label": v["label"], "price_in": PRICES[v["id"]]["in"], "price_out": PRICES[v["id"]]["out"]}
+                   for k, v in MODELS.items()],
+    }
+    if conversation_id:
+        out["conversation_usd"] = _sum_cost(db, AIToolAuditLog.conversation_id == conversation_id)
+    return out

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, Fragment, ReactNode } from "react";
 import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
-import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText } from "lucide-react";
+import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText, Coins } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface ContractAction {
@@ -25,7 +25,15 @@ interface StatusAction {
 }
 type Action = ContractAction | StatusAction;
 interface ToolUse { tool: string; input: Record<string, unknown>; error: boolean; }
-interface ChatMsg { role: "user" | "assistant" | "note"; text: string; actions?: Action[]; tools?: ToolUse[]; }
+interface TurnCost { model: string; model_label: string; served_by: string[]; usd: number; tokens: Record<string, number>; }
+interface Costs { today_usd: number; month_usd: number; my_month_usd: number; conversation_usd?: number; }
+interface ChatMsg { role: "user" | "assistant" | "note"; text: string; actions?: Action[]; tools?: ToolUse[]; cost?: TurnCost; }
+
+function usd(v: number | undefined) {
+  if (v === undefined || v === null) return "–";
+  if (v > 0 && v < 0.01) return "< 0,01 $";
+  return `${v.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+}
 interface AuditEntry {
   id: number; created_at: string; user_email: string | null; conversation_id: number | null;
   tool: string; input: Record<string, unknown> | null; result: string | null; is_error: boolean;
@@ -43,6 +51,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_job_postings: "Stellen gesucht",
   prepare_contract: "Vertrag vorbereitet",
   confirm_status_change: "Statusänderung bestätigt",
+  chat_turn: "KI-Antwort (Kosten)",
   propose_status_change: "Statusänderung vorgeschlagen",
 };
 
@@ -200,6 +209,10 @@ export default function KIAssistent() {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<number | null>(null);
   const [userEmail, setUserEmail] = useState<string>("");
+  const [model, setModel] = useState<"sonnet" | "opus">("sonnet");
+  const [costs, setCosts] = useState<Costs | null>(null);
+  const loadCosts = (convId?: number | null) =>
+    aiAssistantAPI.getCosts(convId || undefined).then((r) => setCosts(r.data)).catch(() => {});
   const [view, setView] = useState<"chat" | "audit">("chat");
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -221,7 +234,7 @@ export default function KIAssistent() {
   const loadConversations = () =>
     aiAssistantAPI.listConversations().then((r) => setConversations(r.data.conversations || [])).catch(() => {});
 
-  useEffect(() => { loadConversations(); }, []);
+  useEffect(() => { loadConversations(); loadCosts(); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, sending]);
 
   const openConversation = async (id: number) => {
@@ -229,6 +242,7 @@ export default function KIAssistent() {
       const r = await aiAssistantAPI.getConversation(id);
       setConversationId(id);
       setView("chat");
+      loadCosts(id);
       if (r.data.user_email) setUserEmail(r.data.user_email);
       const msgs: ChatMsg[] = r.data.messages || [];
       const acts: StatusAction[] = r.data.actions || [];
@@ -239,7 +253,7 @@ export default function KIAssistent() {
     }
   };
 
-  const newChat = () => { setView("chat"); setConversationId(null); setMessages([]); setInput(""); };
+  const newChat = () => { setView("chat"); loadCosts(); setConversationId(null); setMessages([]); setInput(""); };
 
   const send = async (text?: string) => {
     const msg = (text ?? input).trim();
@@ -248,11 +262,12 @@ export default function KIAssistent() {
     setMessages((m) => [...m, { role: "user", text: msg }]);
     setSending(true);
     try {
-      const r = await aiAssistantAPI.chat(msg, conversationId);
+      const r = await aiAssistantAPI.chat(msg, conversationId, model);
       const d = r.data;
       if (d.user_email) setUserEmail(d.user_email);
       if (!conversationId) { setConversationId(d.conversation_id); loadConversations(); }
-      setMessages((m) => [...m, { role: "assistant", text: d.reply || "(keine Antwort)", actions: d.actions, tools: d.tools_used }]);
+      setMessages((m) => [...m, { role: "assistant", text: d.reply || "(keine Antwort)", actions: d.actions, tools: d.tools_used, cost: d.cost }]);
+      loadCosts(d.conversation_id);
     } catch (err: unknown) {
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
       toast.error(detail || "Assistent nicht erreichbar");
@@ -366,7 +381,11 @@ export default function KIAssistent() {
                     <td className="py-1.5 pr-3">{e.user_email || "–"}</td>
                     <td className="py-1.5 pr-3 whitespace-nowrap font-medium">{TOOL_LABELS[e.tool] || e.tool}</td>
                     <td className="py-1.5 pr-3 text-gray-600 break-all max-w-md">
-                      <code className="text-[11px]">{e.input ? JSON.stringify(e.input) : ""}</code>
+                      {e.tool === "chat_turn" && e.input ? (
+                        <span>ca. {usd(Number((e.input as { usd?: number }).usd || 0))} · {String((e.input as { model_label?: string }).model_label || (e.input as { model?: string }).model || "")}</span>
+                      ) : (
+                        <code className="text-[11px]">{e.input ? JSON.stringify(e.input) : ""}</code>
+                      )}
                     </td>
                     <td className="py-1.5">
                       {e.conversation_id && e.user_email === userEmail ? (
@@ -414,6 +433,13 @@ export default function KIAssistent() {
                       ))}
                     </div>
                   )}
+                  {m.cost && (
+                    <p className="mt-1.5 text-[11px] text-gray-400 flex items-center gap-1"
+                      title={`Tokens: ${m.cost.tokens.input} Eingabe, ${m.cost.tokens.cache_read} aus Cache, ${m.cost.tokens.output} Ausgabe`}>
+                      <Coins className="h-3 w-3" /> ca. {usd(m.cost.usd)} · {m.cost.model_label}
+                      {m.cost.served_by.some((x) => x !== m.cost!.model) && " (Fallback-Modell)"}
+                    </p>
+                  )}
                   {m.actions?.map((a, j) => (
                     <Fragment key={j}>
                       {a.type === "confirm_status_change" && (
@@ -440,7 +466,26 @@ export default function KIAssistent() {
             )}
             <div ref={endRef} />
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); send(); }} className="border-t border-gray-200 p-3 flex gap-2">
+          <div className="border-t border-gray-200 px-3 pt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-1 rounded-lg bg-gray-100 p-0.5">
+              <button type="button" onClick={() => setModel("sonnet")}
+                className={`px-2.5 py-1 rounded-md ${model === "sonnet" ? "bg-white shadow text-gray-900" : "text-gray-500"}`}>
+                Sonnet 5.5 <span className="text-gray-400">· Standard</span>
+              </button>
+              <button type="button" onClick={() => setModel("opus")}
+                className={`px-2.5 py-1 rounded-md ${model === "opus" ? "bg-white shadow text-amber-700" : "text-gray-500"}`}>
+                Opus 5.5 <span className="text-gray-400">· komplex, ca. 2× Kosten</span>
+              </button>
+            </div>
+            {costs && (
+              <div className="flex items-center gap-1 text-gray-500">
+                <Coins className="h-3.5 w-3.5" />
+                {costs.conversation_usd !== undefined && conversationId ? <>Dieser Chat: <b className="text-gray-700">{usd(costs.conversation_usd)}</b> · </> : null}
+                Heute: <b className="text-gray-700">{usd(costs.today_usd)}</b> · Monat (alle Admins): <b className="text-gray-700">{usd(costs.month_usd)}</b>
+              </div>
+            )}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); send(); }} className="p-3 pt-2 flex gap-2">
             <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={2}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
               placeholder="Frage stellen … (Enter = senden, Shift+Enter = neue Zeile)"
