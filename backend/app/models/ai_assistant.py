@@ -1,5 +1,5 @@
 """KI-Assistent für Admins: Gesprächsverläufe + Audit-Log der Werkzeugaufrufe."""
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Float
 from app.core.database import Base, utc_now
 
 
@@ -60,3 +60,35 @@ class AICreditTopUp(Base):
     note = Column(String(255), nullable=True)
     created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now)
+
+
+# ---------------------------------------------------------------------------
+# Firmen-KI-Assistent – bewusst eigene Tabellen, strikt pro Firma getrennt
+# ---------------------------------------------------------------------------
+
+class CompanyAIConversation(Base):
+    __tablename__ = "company_ai_conversations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(255), nullable=True)
+    messages = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class CompanyAIAuditLog(Base):
+    """Jeder Werkzeugaufruf + pro Antwort eine Zeile 'chat_turn' mit Kosten (usd)."""
+    __tablename__ = "company_ai_audit_log"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    conversation_id = Column(Integer, nullable=True, index=True)
+    tool_name = Column(String(100), nullable=False)
+    tool_input = Column(JSON, nullable=True)
+    result_summary = Column(Text, nullable=True)
+    is_error = Column(Integer, default=0)
+    usd = Column(Float, default=0.0)
+    created_at = Column(DateTime(timezone=True), default=utc_now, index=True)

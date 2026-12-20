@@ -85,7 +85,12 @@ class Settings(BaseSettings):
     # KI-Aufbereitung gescrapter Jobanzeigen
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
-    ANTHROPIC_ADMIN_KEY: str = ""  # sk-ant-admin... nur für Kostenabfrage (Guthaben-Anzeige)
+    ANTHROPIC_ADMIN_KEY: str = ""
+    # Firmen-KI-Assistent (Premium): Not-Aus + Wochenkontingent pro Firma
+    COMPANY_AI_ENABLED: bool = False  # erst nach Datenschutz/AVV-Anpassung für alle Premium-Firmen einschalten
+    COMPANY_AI_PILOT_COMPANY_IDS: str = ""  # z. B. "12,34" – diese Firmen dürfen schon vorher testen
+    COMPANY_AI_WEEKLY_BUDGET_EUR: float = 1.0
+    USD_PER_EUR: float = 1.15  # grober Umrechnungskurs für das Kontingent  # sk-ant-admin... nur für Kostenabfrage (Guthaben-Anzeige)
     GOOGLE_AI_API_KEY: str = ""  # Kostenlos: https://aistudio.google.com/app/apikey
 
     # Stripe (Premium-Abo)

@@ -767,6 +767,46 @@ def _client() -> anthropic.Anthropic:
     return anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
 
 
+def call_claude(client: anthropic.Anthropic, params: dict, use_fallbacks: bool, effort: str = "medium",
+                verbose_errors: bool = True) -> tuple[Any, bool]:
+    """Ein Messages-Aufruf mit adaptivem Denken, drop_block und serverseitigem Fallback.
+    Gibt (response, use_fallbacks) zurück. Wird auch vom Firmen-Assistenten genutzt."""
+    # Per extra_body, damit es auch mit älteren SDK-Versionen auf Render klappt.
+    # block_binding/drop_block: Ändern sich nach einem Deploy Werkzeuge oder
+    # System-Prompt, verwirft die API alte Denk-Blöcke statt mit 400 abzulehnen.
+    base_body = {
+        "output_config": {"effort": effort},
+        "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
+    }
+    betas = ["thinking-binding-controls-2026-08-01"]
+    try:
+        if use_fallbacks:
+            try:
+                # Serverseitiger Fallback bei Ablehnung durch Sicherheitsfilter
+                response = client.messages.create(
+                    **params,
+                    extra_headers={"anthropic-beta": ",".join(betas + ["server-side-fallback-2026-07-01"])},
+                    extra_body={**base_body, "fallbacks": "default"},
+                )
+                return response, True
+            except anthropic.BadRequestError as e:
+                if "fallback" not in str(e.message).lower():
+                    raise
+                logger.warning(f"Fallback-Parameter abgelehnt, sende ohne: {e.message}")
+        response = client.messages.create(
+            **params, extra_headers={"anthropic-beta": ",".join(betas)}, extra_body=base_body)
+        return response, False
+    except anthropic.RateLimitError:
+        raise HTTPException(status_code=429, detail="KI ist gerade ausgelastet – bitte gleich nochmal versuchen.")
+    except anthropic.APIStatusError as e:
+        logger.error(f"Claude-API-Fehler {e.status_code}: {e.message}")
+        if verbose_errors:  # Nur Admins sehen die genaue Meldung
+            raise HTTPException(status_code=502, detail=f"KI-Dienst-Fehler {e.status_code}: {str(e.message)[:300]}")
+        raise HTTPException(status_code=502, detail="Der KI-Dienst hat einen Fehler gemeldet. Bitte später erneut versuchen.")
+    except anthropic.APIConnectionError:
+        raise HTTPException(status_code=502, detail="KI-Dienst nicht erreichbar.")
+
+
 def _agent_turn(db: Session, conv: AIConversation, user: User, model_key: str = DEFAULT_MODEL_KEY) -> dict:
     model_id = MODELS.get(model_key, MODELS[DEFAULT_MODEL_KEY])["id"]
     total_tokens = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0}
@@ -789,41 +829,7 @@ def _agent_turn(db: Session, conv: AIConversation, user: User, model_key: str = 
             tools=TOOLS,
             messages=messages,
         )
-        # Per extra_body, damit es auch mit älteren SDK-Versionen auf Render klappt.
-        # block_binding/drop_block: Ändern sich nach einem Deploy Werkzeuge oder
-        # System-Prompt, verwirft die API alte Denk-Blöcke statt mit 400 abzulehnen.
-        base_body = {
-            "output_config": {"effort": "medium"},
-            "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
-        }
-        betas = ["thinking-binding-controls-2026-08-01"]
-        try:
-            if use_fallbacks:
-                try:
-                    # Serverseitiger Fallback bei Ablehnung durch Sicherheitsfilter
-                    response = client.messages.create(
-                        **params,
-                        extra_headers={"anthropic-beta": ",".join(betas + ["server-side-fallback-2026-07-01"])},
-                        extra_body={**base_body, "fallbacks": "default"},
-                    )
-                except anthropic.BadRequestError as e:
-                    if "fallback" not in str(e.message).lower():
-                        raise
-                    logger.warning(f"Fallback-Parameter abgelehnt, sende ohne: {e.message}")
-                    use_fallbacks = False
-                    response = client.messages.create(
-                        **params, extra_headers={"anthropic-beta": ",".join(betas)}, extra_body=base_body)
-            else:
-                response = client.messages.create(
-                    **params, extra_headers={"anthropic-beta": ",".join(betas)}, extra_body=base_body)
-        except anthropic.RateLimitError:
-            raise HTTPException(status_code=429, detail="KI ist gerade ausgelastet – bitte gleich nochmal versuchen.")
-        except anthropic.APIStatusError as e:
-            logger.error(f"Claude-API-Fehler {e.status_code}: {e.message}")
-            # Nur Admins sehen das – die genaue Meldung hilft bei der Fehlersuche
-            raise HTTPException(status_code=502, detail=f"KI-Dienst-Fehler {e.status_code}: {str(e.message)[:300]}")
-        except anthropic.APIConnectionError:
-            raise HTTPException(status_code=502, detail="KI-Dienst nicht erreichbar.")
+        response, use_fallbacks = call_claude(client, params, use_fallbacks, effort="medium")
 
         # Kosten mitzählen (Preis nach tatsächlich antwortendem Modell, z.B. nach Fallback)
         answered_by = getattr(response, "model", None) or model_id
@@ -1237,7 +1243,8 @@ def credit(db: Session = Depends(get_db), current_user: User = Depends(require_a
         out["remaining_basis"] = None
         return out
 
-    assistant = _sum_cost(db, AIToolAuditLog.created_at >= since)
+    from app.api.company_ai_assistant import company_spend_since  # lokal: vermeidet Zirkelimport
+    assistant = round(_sum_cost(db, AIToolAuditLog.created_at >= since) + company_spend_since(db, since), 4)
     out["assistant_spend_usd"] = assistant
     spend = _fetch_api_spend(since)
     out["api_spend"] = spend

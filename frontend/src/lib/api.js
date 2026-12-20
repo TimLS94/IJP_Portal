@@ -783,6 +783,15 @@ export const aiAssistantAPI = {
   removeTopUp: (id) => api.delete(`/admin/assistant/credit/topups/${id}`),
 };
 
+// Firmen-KI-Assistent (Premium, nur eigene Firmendaten)
+export const companyAssistantAPI = {
+  chat: (message, conversationId) =>
+    api.post('/company/assistant/chat', { message, conversation_id: conversationId || null }, { timeout: 180000 }),
+  getQuota: () => api.get('/company/assistant/quota'),
+  listConversations: () => api.get('/company/assistant/conversations'),
+  getConversation: (id) => api.get(`/company/assistant/conversations/${id}`),
+};
+
 // Public: Partner-Ansicht (kein Auth, nur Token)
 // Partner-Session-Token (nach /login bei passwortgeschütztem Link), pro Link-Token isoliert.
 const partnerBase = () => process.env.NEXT_PUBLIC_API_URL || 'https://ijp-portal.onrender.com/api/v1';

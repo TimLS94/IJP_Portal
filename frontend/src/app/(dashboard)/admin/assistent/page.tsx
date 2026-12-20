@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef, Fragment, ReactNode } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
 import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText, Coins, Wallet } from "lucide-react";
 import CreditPanel, { CreditInfo, money } from "./CreditPanel";
+import ChatMarkdown from "@/components/ChatMarkdown";
 import toast from "react-hot-toast";
 
 interface ContractAction {
@@ -63,73 +64,6 @@ const EXAMPLES = [
   "Erstelle einen deutschen Vermittlungsvertrag für …",
   "Setze für … den Status auf Visum erhalten",
 ];
-
-// --- Minimaler, sicherer Markdown-Renderer (nur React-Elemente, kein HTML) ---
-function inline(text: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|_[^_]+_)/g;
-  let last = 0;
-  let m: RegExpExecArray | null;
-  let i = 0;
-  while ((m = re.exec(text))) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const tok = m[0];
-    if (tok.startsWith("**")) out.push(<strong key={i++}>{tok.slice(2, -2)}</strong>);
-    else if (tok.startsWith("`")) out.push(<code key={i++} className="px-1 rounded bg-gray-100 text-[0.9em]">{tok.slice(1, -1)}</code>);
-    else out.push(<em key={i++}>{tok.slice(1, -1)}</em>);
-    last = m.index + tok.length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
-}
-
-function Markdown({ text }: { text: string }) {
-  const lines = text.split("\n");
-  const blocks: ReactNode[] = [];
-  let i = 0;
-  let k = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    if (line.trim().startsWith("|")) {
-      const rows: string[][] = [];
-      while (i < lines.length && lines[i].trim().startsWith("|")) {
-        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);
-        i++;
-      }
-      const [head, ...body] = rows;
-      blocks.push(
-        <div key={k++} className="overflow-x-auto my-2">
-          <table className="text-sm border-collapse min-w-full">
-            <thead><tr>{head?.map((c, j) => <th key={j} className="border border-gray-200 bg-gray-50 px-2 py-1 text-left font-semibold">{inline(c)}</th>)}</tr></thead>
-            <tbody>{body.map((r, ri) => <tr key={ri}>{r.map((c, j) => <td key={j} className="border border-gray-200 px-2 py-1 align-top">{inline(c)}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
-      );
-      continue;
-    }
-    if (/^\s*([-*]|\d+\.)\s+/.test(line)) {
-      const ordered = /^\s*\d+\./.test(line);
-      const items: string[] = [];
-      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, ""));
-        i++;
-      }
-      const Tag = ordered ? "ol" : "ul";
-      blocks.push(<Tag key={k++} className={`${ordered ? "list-decimal" : "list-disc"} pl-5 my-1 space-y-0.5`}>{items.map((it, j) => <li key={j}>{inline(it)}</li>)}</Tag>);
-      continue;
-    }
-    const h = /^(#{1,4})\s+(.*)$/.exec(line);
-    if (h) {
-      blocks.push(<p key={k++} className="font-semibold mt-2">{inline(h[2])}</p>);
-      i++;
-      continue;
-    }
-    if (line.trim()) blocks.push(<p key={k++} className="my-1">{inline(line)}</p>);
-    i++;
-  }
-  return <>{blocks}</>;
-}
 
 const STATE_BADGE: Record<StatusAction["state"], { label: string; cls: string }> = {
   pending: { label: "Wartet auf Bestätigung", cls: "bg-amber-100 text-amber-800" },
@@ -440,7 +374,7 @@ export default function KIAssistent() {
                 <div className={`max-w-[90%] ${m.role === "user" ? "text-right" : ""}`}>
                 {m.role === "user" && userEmail && <p className="text-[11px] text-gray-400 mb-0.5 mr-1">{userEmail}</p>}
                 <div className={`text-left rounded-2xl px-4 py-2.5 text-sm ${m.role === "user" ? "bg-primary-600 text-white whitespace-pre-wrap" : "bg-gray-50 text-gray-800 border border-gray-100"}`}>
-                  {m.role === "user" ? m.text : <Markdown text={m.text} />}
+                  {m.role === "user" ? m.text : <ChatMarkdown text={m.text} />}
                   {m.tools && m.tools.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {m.tools.map((t, j) => (
