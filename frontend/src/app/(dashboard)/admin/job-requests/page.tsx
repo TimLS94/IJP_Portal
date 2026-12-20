@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
-import { jobRequestsAPI, adminAPI, adminPartnerLinksAPI, contractsAPI, ijpAPI, betriebAccessAPI } from '@/lib/api';
+import { jobRequestsAPI, adminAPI, adminPartnerLinksAPI, contractsAPI, ijpAPI, betriebAccessAPI, documentsAPI } from '@/lib/api';
 import toast from 'react-hot-toast';
 import {
   ClipboardList, User, Search, Download, ChevronDown, Eye,
@@ -597,6 +597,19 @@ export default function AdminJobRequests() {
       toast.success('CSV exportiert');
     } catch (error) {
       toast.error('Fehler beim Export');
+    }
+  };
+
+  const [downloadingDocId, setDownloadingDocId] = useState<number | null>(null);
+  const handleDownloadSingleDocument = async (doc: Document) => {
+    setDownloadingDocId(doc.id);
+    try {
+      const res = await documentsAPI.download(doc.id);
+      blobDownload(res.data, doc.original_name || `dokument_${doc.id}`);
+    } catch {
+      toast.error('Download fehlgeschlagen');
+    } finally {
+      setDownloadingDocId(null);
     }
   };
 
@@ -1537,6 +1550,15 @@ export default function AdminJobRequests() {
                                 )}
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadSingleDocument(doc)}
+                                  disabled={downloadingDocId === doc.id}
+                                  title="Dieses Dokument herunterladen"
+                                  className="inline-flex items-center justify-center h-7 w-7 rounded-full border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-primary-700 disabled:opacity-50"
+                                >
+                                  {downloadingDocId === doc.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                                </button>
                                 {requestDetails?.doc_routing?.has_partner && (
                                   <button
                                     type="button"
