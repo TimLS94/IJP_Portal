@@ -123,9 +123,15 @@ export default function DatenschutzPage() {
             </section>
 
             {/* Cookies */}
-            <section>
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">8. Cookies</h2>
-              <p className="text-gray-700">Diese Website verwendet Cookies. Cookies sind kleine Textdateien, die auf Ihrem Rechner abgelegt werden und die Ihr Browser speichert. Sie dienen dazu, unser Angebot nutzerfreundlicher und effektiver zu machen.</p>
+            <section id="cookies">
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">8. Cookies, lokale Speicherung und Analyse</h2>
+              <div className="text-gray-700 space-y-4">
+                <p>Für den Betrieb der Website speichern wir technisch notwendige Informationen in Ihrem Browser (z. B. Ihre Anmeldung, Ihre Spracheinstellung und Ihre Entscheidung im Cookie-Banner). Rechtsgrundlage ist § 25 Abs. 2 Nr. 2 TDDDG bzw. Art. 6 Abs. 1 lit. b DSGVO.</p>
+                <h3 className="font-semibold mt-6">Google Analytics</h3>
+                <p>Nur wenn Sie im Cookie-Banner zustimmen, nutzen wir Google Analytics 4 der Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland. Dabei werden Cookies gesetzt und Nutzungsdaten (z. B. aufgerufene Seiten, Gerät, ungefährer Standort) erhoben. Sind Sie eingeloggt, übermitteln wir zusätzlich eine pseudonyme Nutzerkennung und Ihre Rolle (Bewerber/Arbeitgeber) – keine Namen oder E-Mail-Adressen. Eine Übermittlung in die USA ist möglich; sie erfolgt auf Grundlage des EU-US Data Privacy Framework. Rechtsgrundlage ist Ihre Einwilligung (§ 25 Abs. 1 TDDDG, Art. 6 Abs. 1 lit. a DSGVO). Sie können sie jederzeit widerrufen, indem Sie die Website-Daten Ihres Browsers löschen und im erneut erscheinenden Banner „Ablehnen“ wählen.</p>
+                <h3 className="font-semibold mt-6">Spamschutz</h3>
+                <p>Auf einzelnen Formularen nutzen wir Cloudflare Turnstile (Cloudflare, Inc., USA), um automatisierte Anfragen abzuwehren. Dabei werden technische Merkmale Ihres Browsers geprüft. Rechtsgrundlage ist unser berechtigtes Interesse am Schutz vor Missbrauch (Art. 6 Abs. 1 lit. f DSGVO).</p>
+              </div>
             </section>
 
             {/* SSL */}
@@ -163,9 +169,44 @@ export default function DatenschutzPage() {
               </div>
             </section>
 
+            {/* Dienstleister */}
+            <section id="dienstleister">
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">12. Eingesetzte Dienstleister</h2>
+              <div className="text-gray-700 space-y-4">
+                <p>Wir setzen folgende Dienstleister als Auftragsverarbeiter (Art. 28 DSGVO) ein. Erfolgt dabei eine Übermittlung in die USA oder andere Drittländer, geschieht dies auf Grundlage des EU-US Data Privacy Framework bzw. von EU-Standardvertragsklauseln.</p>
+                <ul className="list-disc list-inside space-y-1 ml-4">
+                  <li><strong>Hosting Server und Datenbank:</strong> Render Services, Inc., USA</li>
+                  <li><strong>Hosting Website:</strong> Vercel Inc., USA</li>
+                  <li><strong>Speicherung hochgeladener Dokumente:</strong> Cloudflare, Inc., USA (Cloudflare R2)</li>
+                  <li><strong>E-Mail-Versand:</strong> Twilio Inc. / SendGrid, USA – für System-E-Mails (z. B. Bestätigungen, Benachrichtigungen, Jobalerts)</li>
+                  <li><strong>Geschäftliche E-Mail-Kommunikation:</strong> Google Ireland Limited (Gmail)</li>
+                  <li><strong>Übersetzung von Stellenanzeigen:</strong> DeepL SE, Köln – es werden nur Stelleninhalte übermittelt</li>
+                  <li><strong>KI-Dienste:</strong> Anthropic, siehe Ziffer 10</li>
+                </ul>
+              </div>
+            </section>
+
+            {/* Google-Login */}
+            <section>
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">13. Anmeldung mit Google</h2>
+              <p className="text-gray-700">Wenn Sie sich mit Ihrem Google-Konto anmelden, erhalten wir von der Google Ireland Limited Ihren Namen, Ihre E-Mail-Adresse und eine Google-Kennung. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO. Es gelten zusätzlich die Datenschutzbestimmungen von Google.</p>
+            </section>
+
+            {/* Zahlungen */}
+            <section>
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">14. Zahlungen</h2>
+              <p className="text-gray-700">Zahlungen für Premium und kostenpflichtige Leistungen werden über Stripe (Stripe Payments Europe, Ltd., Dublin, Irland) abgewickelt. Stripe verarbeitet die Zahlungsdaten als eigenständig Verantwortlicher; wir erhalten keine vollständigen Karten- oder Kontodaten. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.</p>
+            </section>
+
+            {/* Telegram */}
+            <section>
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">15. Telegram-Bot</h2>
+              <p className="text-gray-700">Wenn Sie unseren Telegram-Bot abonnieren, speichern wir Ihre Telegram-Chat-ID, Ihren Benutzernamen und Vornamen (soweit in Telegram hinterlegt), Ihre Sprache und Ihre Filtereinstellungen, um Ihnen passende Stellen zu senden. Die Nachrichten laufen über Telegram (Telegram Messenger Inc. bzw. Telegram FZ-LLC, Vereinigte Arabische Emirate). Sie können das Abo jederzeit im Bot beenden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.</p>
+            </section>
+
             {/* Änderungen */}
             <section>
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">11. Änderungen dieser Datenschutzerklärung</h2>
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">16. Änderungen dieser Datenschutzerklärung</h2>
               <p className="text-gray-700">Wir behalten uns vor, diese Datenschutzerklärung anzupassen, damit sie stets den aktuellen rechtlichen Anforderungen entspricht.</p>
               <p className="text-gray-500 text-sm mt-4">
                 Stand: Dezember 2026

@@ -1975,14 +1975,17 @@ def _fill_pdf_stangl_saisonarbeit(pdf_bytes: bytes, context: dict, photo_bytes: 
     after("Geburtsdatum:", (45.4, 261.2, 118.0, 274.5), context.get("GEBURTSDATUM", ""))
     after("Geburtsort", (293.2, 261.2, 350.0, 274.5), context.get("GEBURTSORT", ""), size=10)
 
-    # Sprache: ja ab A2 (bzw. Muttersprache), nein bei keinen Kenntnissen; unbekannt -> leer
-    def lang_yes(level: str) -> Optional[bool]:
+    # Sprache (Vorgabe IJP): Englisch „ja“ ab B1, Deutsch „ja“ ab A2, darunter „nein“;
+    # nicht angegeben -> leer lassen.
+    _ORDER = ["none", "a1", "a2", "b1", "b2", "c1", "c2", "native"]
+
+    def lang_yes(level: str, minimum: str) -> Optional[bool]:
         level = (level or "").lower()
-        if not level:
+        if level == "not_required":
+            level = "none"
+        if level not in _ORDER:
             return None
-        if level in ("none", "not_required"):
-            return False
-        return level not in ("a1",)
+        return _ORDER.index(level) >= _ORDER.index(minimum)
 
     yn = p.search_for("ja/nein")  # [Englisch, Deutsch, 2 Monate]
     def mark_yn(r: "fitz.Rect", yes: Optional[bool]):
@@ -1995,10 +1998,9 @@ def _fill_pdf_stangl_saisonarbeit(pdf_bytes: bytes, context: dict, photo_bytes: 
             circle(fitz.Rect(r.x0 + w * 0.42, r.y0, r.x1, r.y1))
 
     if len(yn) >= 3:
-        mark_yn(yn[0], lang_yes(context.get("SPRACHE_EN", "")))
-        mark_yn(yn[1], lang_yes(context.get("SPRACHE_DE", "")))
-        weeks = context.get("SEMESTERFERIEN_TAGE")
-        mark_yn(yn[2], None if weeks in (None, "") else int(weeks) >= 60)
+        mark_yn(yn[0], lang_yes(context.get("SPRACHE_EN", ""), "b1"))
+        mark_yn(yn[1], lang_yes(context.get("SPRACHE_DE", ""), "a2"))
+        mark_yn(yn[2], True)  # „2 Monate in Deutschland arbeiten“: immer ja (Vorgabe IJP)
 
     after("Unterlagen von", (107.0, 426.8, 181.3, 440.1), "IJP International Job Placement", dx=8, size=10)
 
