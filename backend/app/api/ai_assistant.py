@@ -1118,3 +1118,164 @@ def costs(
     if conversation_id:
         out["conversation_usd"] = _sum_cost(db, AIToolAuditLog.conversation_id == conversation_id)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Guthaben: Aufladungen (manuell) + echte Ausgaben über die Anthropic Admin-API
+# ---------------------------------------------------------------------------
+
+ANALYTICS_URL = "https://api.anthropic.com/v1/organizations/analytics/cost"
+ANALYTICS_BETA = "analytics-usage-cost-2026-08-24"
+_spend_cache: dict[str, Any] = {}
+SPEND_CACHE_TTL = timedelta(minutes=15)
+
+
+def _sum_amounts(obj: Any) -> float:
+    """Summiert alle `amount`-Felder (Dezimal-Strings in Cent) in der Antwort."""
+    total = 0.0
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "amount" and isinstance(v, (str, int, float)):
+                try:
+                    total += float(v)
+                except ValueError:
+                    pass
+            elif isinstance(v, (dict, list)):
+                total += _sum_amounts(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            total += _sum_amounts(v)
+    return total
+
+
+def _fetch_api_spend(since: datetime) -> dict:
+    """Ausgaben der ganzen Organisation (alle KI-Funktionen) seit `since`, in USD.
+    Zeitraum max. 31 Tage pro Anfrage -> in Stücke teilen. Ergebnis 15 Min. gecacht."""
+    import httpx
+
+    key = settings.ANTHROPIC_ADMIN_KEY
+    if not key:
+        return {"available": False, "reason": "no_key"}
+    floor = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    since = max(since, floor, now - timedelta(days=364))
+    since = since.replace(hour=0, minute=0, second=0, microsecond=0)
+    cache_key = since.isoformat()
+    hit = _spend_cache.get(cache_key)
+    if hit and now - hit["at"] < SPEND_CACHE_TTL:
+        return hit["data"]
+
+    headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-beta": ANALYTICS_BETA}
+    cents = 0.0
+    refreshed = None
+    try:
+        with httpx.Client(timeout=20) as client:
+            start = since
+            while start < now:
+                end = min(start + timedelta(days=31), now)
+                page = None
+                for _ in range(50):
+                    params = {"starting_at": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                              "ending_at": end.strftime("%Y-%m-%dT%H:%M:%SZ"), "limit": 1000}
+                    if page:
+                        params["page"] = page
+                    r = client.get(ANALYTICS_URL, headers=headers, params=params)
+                    if r.status_code != 200:
+                        logger.warning("Anthropic-Kostenabfrage %s: %s", r.status_code, r.text[:300])
+                        return {"available": False, "reason": "api_error",
+                                "detail": f"HTTP {r.status_code}: {r.text[:200]}"}
+                    body = r.json()
+                    cents += _sum_amounts(body.get("data") or [])
+                    refreshed = body.get("data_refreshed_at") or refreshed
+                    if not body.get("has_more"):
+                        break
+                    page = body.get("next_page")
+                start = end
+    except Exception as e:  # Netzwerk etc. – Anzeige soll nie die Seite blockieren
+        logger.warning("Anthropic-Kostenabfrage fehlgeschlagen: %s", e)
+        return {"available": False, "reason": "api_error", "detail": str(e)[:200]}
+
+    data = {"available": True, "usd": round(cents / 100, 2), "since": since.isoformat(),
+            "refreshed_at": refreshed}
+    _spend_cache[cache_key] = {"at": now, "data": data}
+    return data
+
+
+class TopUpRequest(BaseModel):
+    amount_usd: float = Field(..., gt=0, le=100000)
+    topped_up_on: date
+    note: Optional[str] = Field(None, max_length=255)
+
+
+def _topup_dict(t) -> dict:
+    return {"id": t.id, "amount_usd": round(t.amount_cents / 100, 2),
+            "topped_up_on": t.topped_up_on.date().isoformat() if t.topped_up_on else None,
+            "note": t.note}
+
+
+@router.get("/credit")
+def credit(db: Session = Depends(get_db), current_user: User = Depends(require_admin)):
+    """Aufladungen, Ausgaben seit der ersten Aufladung und geschätztes Restguthaben."""
+    from app.models.ai_assistant import AICreditTopUp
+
+    topups = db.query(AICreditTopUp).order_by(AICreditTopUp.topped_up_on.desc(), AICreditTopUp.id.desc()).all()
+    total = round(sum(t.amount_cents for t in topups) / 100, 2)
+    since = min((t.topped_up_on for t in topups), default=None)
+    if since is not None and since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
+
+    out: dict[str, Any] = {
+        "topups": [_topup_dict(t) for t in topups],
+        "total_topped_up_usd": total,
+        "since": since.date().isoformat() if since else None,
+        "admin_key_configured": bool(settings.ANTHROPIC_ADMIN_KEY),
+    }
+    if since is None:
+        out["api_spend"] = {"available": False, "reason": "no_topups"}
+        out["assistant_spend_usd"] = None
+        out["remaining_usd"] = None
+        out["remaining_basis"] = None
+        return out
+
+    assistant = _sum_cost(db, AIToolAuditLog.created_at >= since)
+    out["assistant_spend_usd"] = assistant
+    spend = _fetch_api_spend(since)
+    out["api_spend"] = spend
+    if spend.get("available"):
+        out["remaining_usd"] = round(total - spend["usd"], 2)
+        out["remaining_basis"] = "api"  # alle KI-Funktionen, Verzögerung bis ~24 h
+    else:
+        out["remaining_usd"] = round(total - assistant, 2)
+        out["remaining_basis"] = "assistant"  # nur der Assistent – andere KI-Funktionen fehlen
+    return out
+
+
+@router.post("/credit/topups")
+def add_topup(data: TopUpRequest, db: Session = Depends(get_db), current_user: User = Depends(require_admin)):
+    from app.models.ai_assistant import AICreditTopUp
+
+    t = AICreditTopUp(
+        amount_cents=int(round(data.amount_usd * 100)),
+        topped_up_on=datetime(data.topped_up_on.year, data.topped_up_on.month, data.topped_up_on.day, tzinfo=timezone.utc),
+        note=(data.note or "").strip() or None,
+        created_by=current_user.id,
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    _spend_cache.clear()
+    return _topup_dict(t)
+
+
+@router.delete("/credit/topups/{topup_id}")
+def remove_topup(topup_id: int, db: Session = Depends(get_db), current_user: User = Depends(require_admin)):
+    """Nur für vertippte Einträge der eigenen Guthaben-Buchhaltung (kein Werkzeug des Assistenten)."""
+    from app.models.ai_assistant import AICreditTopUp
+
+    t = db.get(AICreditTopUp, topup_id)
+    if not t:
+        raise HTTPException(status_code=404, detail="Eintrag nicht gefunden")
+    db.delete(t)
+    db.commit()
+    _spend_cache.clear()
+    return {"ok": True}

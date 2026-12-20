@@ -777,6 +777,10 @@ export const aiAssistantAPI = {
   confirmAction: (id) => api.post(`/admin/assistant/actions/${id}/confirm`, null, { timeout: 300000 }),
   cancelAction: (id) => api.post(`/admin/assistant/actions/${id}/cancel`),
   getAudit: (limit = 300) => api.get('/admin/assistant/audit', { params: { limit } }),
+  getCredit: () => api.get('/admin/assistant/credit', { timeout: 60000 }),
+  addTopUp: (amountUsd, toppedUpOn, note) =>
+    api.post('/admin/assistant/credit/topups', { amount_usd: amountUsd, topped_up_on: toppedUpOn, note: note || null }),
+  removeTopUp: (id) => api.delete(`/admin/assistant/credit/topups/${id}`),
 };
 
 // Public: Partner-Ansicht (kein Auth, nur Token)

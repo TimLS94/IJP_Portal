@@ -85,6 +85,7 @@ class Settings(BaseSettings):
     # KI-Aufbereitung gescrapter Jobanzeigen
     OPENAI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_ADMIN_KEY: str = ""  # sk-ant-admin... nur für Kostenabfrage (Guthaben-Anzeige)
     GOOGLE_AI_API_KEY: str = ""  # Kostenlos: https://aistudio.google.com/app/apikey
 
     # Stripe (Premium-Abo)

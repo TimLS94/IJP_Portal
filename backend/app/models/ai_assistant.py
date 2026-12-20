@@ -47,3 +47,16 @@ class AIPendingAction(Base):
     result = Column(JSON, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now)
     resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AICreditTopUp(Base):
+    """Manuell erfasste Aufladungen des Anthropic-Guthabens (Console → Billing).
+    Die API liefert keinen Kontostand; daraus + Ausgaben wird der Rest geschätzt."""
+    __tablename__ = "ai_credit_topups"
+
+    id = Column(Integer, primary_key=True, index=True)
+    amount_cents = Column(Integer, nullable=False)
+    topped_up_on = Column(DateTime(timezone=True), nullable=False)
+    note = Column(String(255), nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
