@@ -268,7 +268,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
         <div className="w-44 shrink-0">
           {entry.job_request_status_label ? (
             <span
-              className={`text-xs px-2 py-1 rounded-full border font-medium ${
+              className={`inline-block max-w-full text-xs leading-snug px-2.5 py-1 rounded-xl border font-medium hyphens-none break-words ${
                 statusColors[entry.job_request_status_color ?? "gray"] ?? statusColors.gray
               }`}
             >
@@ -283,20 +283,24 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
         {(employerOptions?.length ?? 0) > 0 && (
           <div className="w-52 shrink-0" onClick={(e) => e.stopPropagation()}>
             <p className="md:hidden text-xs text-gray-500 mb-0.5">{t("employerWish")}</p>
-            <div className="flex items-center gap-1">
+            <div className="relative">
               <select
                 value={wishId ?? ""}
                 disabled={savingWish}
                 onChange={(e) => changeWish(e.target.value)}
-                title={t("employerWishHint")}
-                className={`w-full border rounded-lg px-2 py-1 text-xs bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50 ${wishId ? "border-blue-300 text-blue-800 font-medium" : "border-gray-300 text-gray-500"}`}
+                title={wishName || t("employerWishHint")}
+                className={`appearance-none w-full truncate border rounded-lg pl-2.5 pr-7 py-1.5 text-xs cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:opacity-50 ${wishId ? "bg-blue-50 border-blue-200 text-blue-800 font-medium" : "bg-white border-gray-300 text-gray-500"}`}
               >
                 <option value="">{t("employerWishNone")}</option>
                 {wishOptions.map((o) => (
                   <option key={o.id} value={o.id}>{o.name}</option>
                 ))}
               </select>
-              {savingWish && <Loader2 className="h-3.5 w-3.5 text-blue-600 animate-spin shrink-0" />}
+              {savingWish ? (
+                <Loader2 className="h-3.5 w-3.5 text-blue-600 animate-spin absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              ) : (
+                <ChevronDown className={`h-3.5 w-3.5 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none ${wishId ? "text-blue-500" : "text-gray-400"}`} />
+              )}
             </div>
           </div>
         )}
@@ -352,17 +356,20 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
               <p className="text-xs font-semibold text-gray-600 mb-1">{t("reportStatus")}</p>
               <p className="text-xs text-gray-400 mb-2">{t("reportStatusHint")}</p>
               <div className="flex items-center gap-2">
-                <select
-                  value={currentStatus}
-                  disabled={savingStatus}
-                  onChange={(e) => changeStatus(e.target.value, e.target.value === "travel_dates_set" ? (travelDate || undefined) : undefined)}
-                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
-                >
-                  <option value="">{t("statusNone")}</option>
-                  {settableStatuses.map((s) => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    value={currentStatus}
+                    disabled={savingStatus}
+                    onChange={(e) => changeStatus(e.target.value, e.target.value === "travel_dates_set" ? (travelDate || undefined) : undefined)}
+                    className="appearance-none border border-gray-300 rounded-lg pl-3 pr-8 py-1.5 text-sm bg-white cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none disabled:opacity-50"
+                  >
+                    <option value="">{t("statusNone")}</option>
+                    {settableStatuses.map((s) => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="h-4 w-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
                 {savingStatus && <Loader2 className="h-4 w-4 text-blue-600 animate-spin" />}
               </div>
               {currentStatus === "travel_dates_set" && (
