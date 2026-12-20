@@ -149,7 +149,7 @@ function DocBadge({ doc }: { doc: DocCheck }) {
   );
 }
 
-function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableStatuses, onStatusChanged, employerOptions }: { entry: ApplicantEntry; onFillProfile: (id: number) => void; canEditStudents?: boolean; token: string; settableStatuses?: { value: string; label: string; color: string }[]; onStatusChanged?: () => void; employerOptions?: EmployerOption[] }) {
+function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableStatuses, onStatusChanged, employerOptions, onWishChanged }: { entry: ApplicantEntry; onFillProfile: (id: number) => void; canEditStudents?: boolean; token: string; settableStatuses?: { value: string; label: string; color: string }[]; onStatusChanged?: () => void; employerOptions?: EmployerOption[]; onWishChanged?: (applicantId: number, id: number | null, name: string | null) => void }) {
   const { t, lang } = usePartnerT();
   const [expanded, setExpanded] = useState(false);
   const [savingStatus, setSavingStatus] = useState(false);
@@ -165,6 +165,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
       const r = await partnerAPI.setEmployerWish(token, entry.applicant_id, id);
       setWishId(r.data.employer_wish_id ?? null);
       setWishName(r.data.employer_wish_name ?? null);
+      onWishChanged?.(entry.applicant_id, r.data.employer_wish_id ?? null, r.data.employer_wish_name ?? null);
     } catch {
       alert(t("employerWishSaveError"));
     } finally {
@@ -229,9 +230,6 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
           {entry.position_type_label && (
             <p className="text-xs text-gray-500">{posLabel(t, entry.position_type, entry.position_type_label)}</p>
           )}
-          {wishName && (
-            <p className="text-xs text-blue-700 truncate" title={`${t("employerWish")}: ${wishName}`}>★ {wishName}</p>
-          )}
           {entry.editable_by_partner ? (
             <button
               type="button"
@@ -281,6 +279,28 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
           )}
         </div>
 
+        {/* Wunsch-Arbeitgeber (direkt in der Zeile wählbar) */}
+        {(employerOptions?.length ?? 0) > 0 && (
+          <div className="w-52 shrink-0" onClick={(e) => e.stopPropagation()}>
+            <p className="md:hidden text-xs text-gray-500 mb-0.5">{t("employerWish")}</p>
+            <div className="flex items-center gap-1">
+              <select
+                value={wishId ?? ""}
+                disabled={savingWish}
+                onChange={(e) => changeWish(e.target.value)}
+                title={t("employerWishHint")}
+                className={`w-full border rounded-lg px-2 py-1 text-xs bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50 ${wishId ? "border-blue-300 text-blue-800 font-medium" : "border-gray-300 text-gray-500"}`}
+              >
+                <option value="">{t("employerWishNone")}</option>
+                {wishOptions.map((o) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+              {savingWish && <Loader2 className="h-3.5 w-3.5 text-blue-600 animate-spin shrink-0" />}
+            </div>
+          </div>
+        )}
+
         {/* Dokumente */}
         <div className="flex-1">
           <div className="flex items-center gap-2">
@@ -326,27 +346,6 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
       {/* Detail-Dokumente */}
       {expanded && (
         <div className="border-t border-gray-100 bg-gray-50 p-4">
-          {/* Wunsch-Arbeitgeber (Liste pflegt IJP pro Partner) */}
-          {wishOptions.length > 0 && (
-            <div className="mb-4 pb-4 border-b border-gray-100">
-              <p className="text-xs font-semibold text-gray-600 mb-1">{t("employerWish")}</p>
-              <p className="text-xs text-gray-400 mb-2">{t("employerWishHint")}</p>
-              <div className="flex items-center gap-2">
-                <select
-                  value={wishId ?? ""}
-                  disabled={savingWish}
-                  onChange={(e) => changeWish(e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-1.5 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none disabled:opacity-50"
-                >
-                  <option value="">{t("employerWishNone")}</option>
-                  {wishOptions.map((o) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                  ))}
-                </select>
-                {savingWish && <Loader2 className="h-4 w-4 text-blue-600 animate-spin" />}
-              </div>
-            </div>
-          )}
           {/* Status an IJP melden (Botschaft/Visum/Reise) */}
           {entry.has_job_request && settableStatuses && settableStatuses.length > 0 && (
             <div className="mb-4 pb-4 border-b border-gray-100">
@@ -705,6 +704,7 @@ export default function PartnerViewPage() {
   const [posFilter, setPosFilter] = useState("all");
   const [docsFilter, setDocsFilter] = useState("all"); // all | complete | incomplete
   const [ijpDocsOnly, setIjpDocsOnly] = useState(false);
+  const [wishFilter, setWishFilter] = useState("all"); // all | none | <betrieb_id>
   const [exportingZip, setExportingZip] = useState(false);
   const [settableStatuses, setSettableStatuses] = useState<{ value: string; label: string; color: string }[]>([]);
   useEffect(() => {
@@ -864,6 +864,17 @@ export default function PartnerViewPage() {
 
   // ── Tabellensuche + Filter (clientseitig) ───────────────────────────────
   const allApplicants = data?.applicants ?? [];
+  const hasEmployerOptions = (data?.employer_options?.length ?? 0) > 0;
+  // Wunsch im lokalen Datenstand nachziehen, damit Filter sofort stimmen
+  const updateWishLocal = (applicantId: number, id: number | null, name: string | null) =>
+    setData((d) => d ? { ...d, applicants: d.applicants.map((a) => a.applicant_id === applicantId ? { ...a, employer_wish_id: id, employer_wish_name: name } : a) } : d);
+  // Filteroptionen: freigegebene Betriebe + ggf. noch gesetzte, inzwischen entfernte Wünsche
+  const wishFilterOptions = (() => {
+    const m = new Map<number, string>();
+    (data?.employer_options || []).forEach((o) => m.set(o.id, o.name));
+    allApplicants.forEach((a) => { if (a.employer_wish_id && !m.has(a.employer_wish_id)) m.set(a.employer_wish_id, a.employer_wish_name || `#${a.employer_wish_id}`); });
+    return Array.from(m.entries()).sort((x, y) => x[1].localeCompare(y[1]));
+  })();
 
   // Auswahllisten aus den vorhandenen Daten aufbauen
   const statusOptionsList = Array.from(
@@ -892,12 +903,14 @@ export default function PartnerViewPage() {
     if (docsFilter === "complete" && !a.docs_complete) return false;
     if (docsFilter === "incomplete" && a.docs_complete) return false;
     if (ijpDocsOnly && !(a.shared_documents && a.shared_documents.length > 0)) return false;
+    if (wishFilter === "none" && a.employer_wish_id) return false;
+    if (wishFilter !== "all" && wishFilter !== "none" && String(a.employer_wish_id ?? "") !== wishFilter) return false;
     return true;
   });
 
-  const filtersActive = !!search.trim() || statusFilter !== "all" || posFilter !== "all" || docsFilter !== "all" || ijpDocsOnly;
+  const filtersActive = !!search.trim() || statusFilter !== "all" || posFilter !== "all" || docsFilter !== "all" || ijpDocsOnly || wishFilter !== "all";
   const resetTableFilters = () => {
-    setSearch(""); setStatusFilter("all"); setPosFilter("all"); setDocsFilter("all"); setIjpDocsOnly(false);
+    setSearch(""); setStatusFilter("all"); setPosFilter("all"); setDocsFilter("all"); setIjpDocsOnly(false); setWishFilter("all");
   };
 
   // CSV-Export (clientseitig, berücksichtigt Suche + Filter; inkl. Status).
@@ -1269,6 +1282,19 @@ export default function PartnerViewPage() {
                   </select>
                   <ChevronDown className="h-4 w-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+                {(hasEmployerOptions || wishFilterOptions.length > 0) && (
+                  <div className="relative">
+                    <select value={wishFilter} onChange={(e) => setWishFilter(e.target.value)}
+                      className="appearance-none text-sm border border-gray-300 rounded-lg pl-2.5 pr-8 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                      <option value="all">{t("allEmployerWishes")}</option>
+                      <option value="none">{t("noEmployerWish")}</option>
+                      {wishFilterOptions.map(([id, name]) => (
+                        <option key={id} value={String(id)}>{name}</option>
+                      ))}
+                    </select>
+                    <ChevronDown className="h-4 w-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                )}
                 <label className="flex items-center gap-1.5 text-sm text-gray-700 cursor-pointer">
                   <input type="checkbox" checked={ijpDocsOnly} onChange={(e) => setIjpDocsOnly(e.target.checked)} className="h-4 w-4 accent-blue-600" />
                   {t("onlyWithIjpDocs")}
@@ -1311,12 +1337,13 @@ export default function PartnerViewPage() {
                   <div className="w-40 shrink-0">{t("colName")}</div>
                   <div className="w-44 shrink-0">{t("colCommissioned")}</div>
                   <div className="w-44 shrink-0">{t("colStatus")}</div>
+                  {hasEmployerOptions && <div className="w-52 shrink-0" title={t("employerWishHint")}>{t("employerWish")}</div>}
                   <div className="flex-1">{t("colDocuments")}</div>
                   <div className="w-4 shrink-0" />
                 </div>
 
                 {filteredApplicants.map((entry) => (
-                  <ApplicantRow key={entry.applicant_id} entry={entry} onFillProfile={fillProfile} canEditStudents={data.can_edit_students} token={token} settableStatuses={settableStatuses} onStatusChanged={() => fetchData(dateFrom || undefined, dateTo || undefined)} employerOptions={data.employer_options} />
+                  <ApplicantRow key={entry.applicant_id} entry={entry} onFillProfile={fillProfile} canEditStudents={data.can_edit_students} token={token} settableStatuses={settableStatuses} onStatusChanged={() => fetchData(dateFrom || undefined, dateTo || undefined)} employerOptions={data.employer_options} onWishChanged={updateWishLocal} />
                 ))}
               </div>
             )}
