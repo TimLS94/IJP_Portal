@@ -141,6 +141,10 @@ export const PARTNER_STRINGS = {
     statusNone: "— kein Status —",
     statusSaved: "Status an IJP gemeldet",
     statusSaveError: "Status konnte nicht gemeldet werden",
+    employerWish: "Wunsch-Arbeitgeber",
+    employerWishHint: "Euer Vorschlag an IJP – die endgültige Zuordnung trifft IJP.",
+    employerWishNone: "– kein Vorschlag –",
+    employerWishSaveError: "Wunsch-Arbeitgeber konnte nicht gespeichert werden",
     travelDateLabel: "Reisedatum",
 
     // Positionsarten
@@ -272,6 +276,10 @@ export const PARTNER_STRINGS = {
     statusNone: "— no status —",
     statusSaved: "Status reported to IJP",
     statusSaveError: "Status could not be reported",
+    employerWish: "Preferred employer",
+    employerWishHint: "Your suggestion to IJP – IJP makes the final assignment.",
+    employerWishNone: "– no suggestion –",
+    employerWishSaveError: "Preferred employer could not be saved",
     travelDateLabel: "Travel date",
 
     pos_studentenferienjob: "Student holiday job",

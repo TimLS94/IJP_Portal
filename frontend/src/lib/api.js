@@ -816,6 +816,9 @@ export const partnerAPI = {
     axios.get(`${partnerBase()}/partner/${token}/settable-statuses`, { headers: partnerHeaders(token) }),
   setApplicantStatus: (token, applicantId, status, travelDate) =>
     axios.post(`${partnerBase()}/partner/${token}/applicants/${applicantId}/status`, { status, travel_date: travelDate || null }, { headers: partnerHeaders(token) }),
+  // Wunsch-Arbeitgeber (nur aus der vom Admin freigegebenen Liste); betriebId null = entfernen
+  setEmployerWish: (token, applicantId, betriebId) =>
+    axios.post(`${partnerBase()}/partner/${token}/applicants/${applicantId}/employer-wish`, { betrieb_id: betriebId }, { headers: partnerHeaders(token) }),
   // Bewerbungsgespräch-Kandidaten (nur wenn der Link dafür freigeschaltet ist)
   listInterviewCandidates: (token) =>
     axios.get(`${partnerBase()}/partner/${token}/interview-candidates`, { headers: partnerHeaders(token) }),

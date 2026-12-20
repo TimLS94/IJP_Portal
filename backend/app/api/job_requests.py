@@ -629,6 +629,15 @@ async def list_job_requests(
         for l in db.query(PartnerLink).filter(PartnerLink.is_active == True).all()  # noqa: E712
     }
 
+    # Wunsch-Arbeitgeber des Partners (Vorschlag) gebündelt laden
+    from app.models.partner_employer import ApplicantEmployerWish
+    from app.models.ijp import IJPBetrieb
+    wish_map = dict(
+        db.query(ApplicantEmployerWish.applicant_id, IJPBetrieb.name)
+        .join(IJPBetrieb, IJPBetrieb.id == ApplicantEmployerWish.betrieb_id)
+        .filter(ApplicantEmployerWish.applicant_id.in_(applicant_ids)).all()
+    ) if applicant_ids else {}
+
     from app.api.ijp import _resolve_nationality
     _GENDER_LABELS = {"male": "Männlich", "female": "Weiblich", "diverse": "Divers"}
 
@@ -684,6 +693,7 @@ async def list_job_requests(
             "documents_recipient": _override,                    # None = Standard
             "effective_doc_recipient": _effective,               # 'partner'|'student'
             "assigned_betrieb_name": req.assigned_betrieb.name if req.assigned_betrieb else None,
+            "partner_employer_wish": wish_map.get(applicant.id) if applicant else None,
             "created_at": req.created_at,
             "updated_at": req.updated_at,
         })

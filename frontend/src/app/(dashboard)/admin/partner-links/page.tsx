@@ -3,9 +3,9 @@
 import { useState, useEffect } from "react";
 import {
   Link2, Plus, Trash2, Copy, Check, X, Users,
-  Loader2, ToggleLeft, ToggleRight, ExternalLink, Shield, Lock, Eye, EyeOff, Mail
+  Loader2, ToggleLeft, ToggleRight, ExternalLink, Shield, Lock, Eye, EyeOff, Mail, Building2
 } from "lucide-react";
-import { adminPartnerLinksAPI, adminAPI } from "@/lib/api";
+import { adminPartnerLinksAPI, adminAPI, crmAPI } from "@/lib/api";
 import toast from "react-hot-toast";
 
 interface ApplicantInvite {
@@ -31,8 +31,64 @@ interface PartnerLink {
   has_password?: boolean;
   password?: string | null;
   applicant_count: number;
+  employer_option_ids?: number[];
   created_at: string;
   last_accessed_at?: string;
+}
+
+interface CrmBetrieb { id: number; name: string; city?: string | null; }
+
+/** Auswahl der CRM-Betriebe, die der Partner im Wunsch-Arbeitgeber-Dropdown sieht. */
+function EmployerOptionsEditor({ link, betriebe, onSaved, onClose }: {
+  link: PartnerLink; betriebe: CrmBetrieb[]; onSaved: () => void; onClose: () => void;
+}) {
+  const [selected, setSelected] = useState<Set<number>>(new Set(link.employer_option_ids || []));
+  const [q, setQ] = useState("");
+  const [saving, setSaving] = useState(false);
+  const shown = betriebe.filter((b) => !q.trim() || `${b.name} ${b.city || ""}`.toLowerCase().includes(q.toLowerCase()));
+  const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const save = async () => {
+    setSaving(true);
+    try {
+      await adminPartnerLinksAPI.update(link.id, { employer_option_ids: Array.from(selected) });
+      toast.success("Arbeitgeber-Auswahl gespeichert");
+      onSaved();
+      onClose();
+    } catch {
+      toast.error("Konnte nicht gespeichert werden");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-3 border border-gray-200 rounded-lg p-3 bg-gray-50">
+      <p className="text-xs text-gray-600 mb-2">
+        Diese Betriebe kann <b>{link.name}</b> im Partner-Portal je Student als <b>Wunsch-Arbeitgeber</b> vorschlagen.
+        Die echte Zuordnung machst weiterhin du.
+      </p>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Betrieb suchen …"
+        className="w-full mb-2 px-2 py-1.5 border border-gray-300 rounded text-sm" />
+      <div className="max-h-56 overflow-y-auto bg-white border border-gray-200 rounded divide-y divide-gray-100">
+        {shown.length === 0 && <p className="text-xs text-gray-400 p-2">Keine Betriebe gefunden</p>}
+        {shown.map((b) => (
+          <label key={b.id} className="flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer hover:bg-gray-50">
+            <input type="checkbox" className="accent-primary-600" checked={selected.has(b.id)} onChange={() => toggle(b.id)} />
+            <span>{b.name}</span>{b.city && <span className="text-xs text-gray-400">{b.city}</span>}
+          </label>
+        ))}
+      </div>
+      <div className="flex items-center justify-between mt-2">
+        <span className="text-xs text-gray-500">{selected.size} ausgewählt</span>
+        <div className="flex gap-2">
+          <button onClick={onClose} className="px-3 py-1.5 text-sm rounded border border-gray-300 hover:bg-gray-100">Abbrechen</button>
+          <button onClick={save} disabled={saving}
+            className="px-3 py-1.5 text-sm rounded bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50">
+            {saving ? "Speichert …" : "Speichern"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const FRONTEND_URL =
@@ -46,6 +102,22 @@ export default function AdminPartnerLinksPage() {
   const [creating, setCreating] = useState(false);
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [revealedPwId, setRevealedPwId] = useState<number | null>(null);
+  const [employerEditId, setEmployerEditId] = useState<number | null>(null);
+  const [betriebe, setBetriebe] = useState<CrmBetrieb[]>([]);
+  const openEmployerEditor = async (link: PartnerLink) => {
+    if (employerEditId === link.id) { setEmployerEditId(null); return; }
+    if (betriebe.length === 0) {
+      try {
+        const r = await crmAPI.getCompanies();
+        setBetriebe((r.data || []).map((b: CrmBetrieb) => ({ id: b.id, name: b.name, city: b.city }))
+          .sort((a: CrmBetrieb, b: CrmBetrieb) => a.name.localeCompare(b.name, "de")));
+      } catch {
+        toast.error("CRM-Betriebe konnten nicht geladen werden");
+        return;
+      }
+    }
+    setEmployerEditId(link.id);
+  };
   const [inviteSources, setInviteSources] = useState<ApplicantInvite[]>([]);
 
   const [form, setForm] = useState({
@@ -429,6 +501,15 @@ export default function AdminPartnerLinksPage() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => openEmployerEditor(link)}
+                      className="flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-primary-700"
+                      title="CRM-Betriebe, die der Partner als Wunsch-Arbeitgeber vorschlagen kann"
+                    >
+                      <Building2 className="h-4 w-4" />
+                      Arbeitgeber-Auswahl ({(link.employer_option_ids || []).length})
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setLinkPassword(link)}
                       className="flex items-center gap-1.5 text-sm font-medium text-gray-700 hover:text-primary-700"
                     >
@@ -449,6 +530,10 @@ export default function AdminPartnerLinksPage() {
                       </button>
                     )}
                   </div>
+
+                  {employerEditId === link.id && (
+                    <EmployerOptionsEditor link={link} betriebe={betriebe} onSaved={loadLinks} onClose={() => setEmployerEditId(null)} />
+                  )}
 
                   {/* Link-URL */}
                   <div className="mt-3 flex items-center gap-2">

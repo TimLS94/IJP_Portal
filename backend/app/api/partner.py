@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFil
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from typing import Optional
+from typing import Optional, List
 from datetime import datetime, timedelta
 from pydantic import BaseModel
 
@@ -22,6 +22,8 @@ from app.models.applicant import Applicant
 from app.models.document import Document, DocumentType, DOCUMENT_REQUIREMENTS
 from app.models.job_request import JobRequest, JobRequestStatus, JOB_REQUEST_STATUS_LABELS, JOB_REQUEST_STATUS_COLORS, INTERNAL_JOB_REQUEST_STATUSES
 from app.models.applicant import PositionType
+from app.models.partner_employer import PartnerEmployerOption, ApplicantEmployerWish
+from app.models.ijp import IJPBetrieb
 
 import logging
 logger = logging.getLogger(__name__)
@@ -216,6 +218,7 @@ class CreatePartnerLinkSchema(BaseModel):
     notification_emails: Optional[str] = None
     documents_to_partner: Optional[bool] = None
     password: Optional[str] = None  # Klartext zum Setzen; leer/None = kein Passwort
+    employer_option_ids: Optional[List[int]] = None  # CRM-Betriebe fürs Wunsch-Arbeitgeber-Dropdown
 
 
 class UpdatePartnerLinkSchema(BaseModel):
@@ -230,12 +233,42 @@ class UpdatePartnerLinkSchema(BaseModel):
     notification_emails: Optional[str] = None
     documents_to_partner: Optional[bool] = None
     password: Optional[str] = None  # Klartext zum Setzen; "" = Passwortschutz entfernen
+    employer_option_ids: Optional[List[int]] = None  # None = unverändert, [] = Liste leeren
 
 
 def require_admin(current_user: User = Depends(get_current_user)):
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="Admin-Rechte erforderlich")
     return current_user
+
+
+# ── Wunsch-Arbeitgeber: Hilfsfunktionen ──────────────────────────────────────
+
+def _employer_options(db: Session, link: "PartnerLink") -> list:
+    """Vom Admin für diesen Partner freigegebene CRM-Betriebe (alphabetisch)."""
+    rows = (
+        db.query(IJPBetrieb.id, IJPBetrieb.name)
+        .join(PartnerEmployerOption, PartnerEmployerOption.betrieb_id == IJPBetrieb.id)
+        .filter(PartnerEmployerOption.partner_link_id == link.id)
+        .order_by(IJPBetrieb.name.asc())
+        .all()
+    )
+    return [{"id": bid, "name": name} for bid, name in rows]
+
+
+def _set_employer_options(db: Session, link: "PartnerLink", ids: List[int]) -> None:
+    wanted = {int(i) for i in ids}
+    if wanted:
+        found = {bid for (bid,) in db.query(IJPBetrieb.id).filter(IJPBetrieb.id.in_(wanted)).all()}
+        missing = wanted - found
+        if missing:
+            raise HTTPException(status_code=400, detail=f"Unbekannte Betriebe: {sorted(missing)}")
+    current = {o.betrieb_id: o for o in db.query(PartnerEmployerOption).filter(PartnerEmployerOption.partner_link_id == link.id).all()}
+    for bid, opt in current.items():
+        if bid not in wanted:
+            db.delete(opt)
+    for bid in wanted - set(current):
+        db.add(PartnerEmployerOption(partner_link_id=link.id, betrieb_id=bid))
 
 
 # ── Admin Endpoints ────────────────────────────────────────────────────────────
@@ -270,6 +303,7 @@ async def list_partner_links(
             "has_password": bool(getattr(link, "password_hash", None)),
             "password": getattr(link, "password_plain", None),  # Klartext (nur Admin) zum Wiederanzeigen
             "applicant_count": applicant_count,
+            "employer_option_ids": [o["id"] for o in _employer_options(db, link)],
             "created_at": link.created_at,
             "last_accessed_at": link.last_accessed_at,
         })
@@ -300,6 +334,9 @@ async def create_partner_link(
     db.add(link)
     db.commit()
     db.refresh(link)
+    if data.employer_option_ids:
+        _set_employer_options(db, link, data.employer_option_ids)
+        db.commit()
     return {"id": link.id, "token": link.token, "name": link.name}
 
 
@@ -338,6 +375,8 @@ async def update_partner_link(
         # "" entfernt den Passwortschutz, sonst neues Passwort setzen.
         link.password_hash = get_password_hash(data.password) if data.password.strip() else None
         link.password_plain = data.password.strip() or None
+    if data.employer_option_ids is not None:
+        _set_employer_options(db, link, data.employer_option_ids)
     db.commit()
     return {"message": "Aktualisiert"}
 
@@ -473,6 +512,23 @@ async def get_partner_view(
         for e in entries:
             e["editable_by_partner"] = False
 
+    # Wunsch-Arbeitgeber (nur aus der für diesen Partner freigegebenen Liste)
+    employer_options = _employer_options(db, link)
+    wish_by_applicant = {}
+    if entries:
+        ids = [e["applicant_id"] for e in entries if e.get("applicant_id")]
+        if ids:
+            wish_by_applicant = {
+                aid: (bid, name) for aid, bid, name in
+                db.query(ApplicantEmployerWish.applicant_id, IJPBetrieb.id, IJPBetrieb.name)
+                .join(IJPBetrieb, IJPBetrieb.id == ApplicantEmployerWish.betrieb_id)
+                .filter(ApplicantEmployerWish.applicant_id.in_(ids)).all()
+            }
+    for e in entries:
+        w = wish_by_applicant.get(e.get("applicant_id"))
+        e["employer_wish_id"] = w[0] if w else None
+        e["employer_wish_name"] = w[1] if w else None
+
     # Zusammenfassung
     total = len(entries)
     commissioned = sum(1 for e in entries if e["has_job_request"])
@@ -486,6 +542,7 @@ async def get_partner_view(
         "can_add_students": bool(getattr(link, "can_add_students", True)),
         "can_edit_students": can_edit,
         "can_add_interview_candidates": bool(getattr(link, "can_add_interview_candidates", False)),
+        "employer_options": employer_options,
         "applicants": entries,
     }
 
@@ -1269,3 +1326,42 @@ async def partner_delete_candidate_cv(token: str, candidate_id: int, request: Re
     c.cv_uploaded_at = None
     db.commit()
     return {"message": "Lebenslauf entfernt"}
+
+
+class PartnerEmployerWishSchema(BaseModel):
+    betrieb_id: Optional[int] = None  # None = Wunsch entfernen
+
+
+@router.post("/partner/{token}/applicants/{applicant_id}/employer-wish")
+def partner_set_employer_wish(token: str, applicant_id: int, data: PartnerEmployerWishSchema, request: Request, db: Session = Depends(get_db)):
+    """Partner schlägt einen Arbeitgeber für einen seiner Studenten vor.
+    Nur aus der vom Admin freigegebenen Liste; die echte Zuordnung macht IJP."""
+    link = db.query(PartnerLink).filter(PartnerLink.token == token).first()
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link nicht gefunden oder deaktiviert")
+    if not _partner_authorized(link, request):
+        raise HTTPException(status_code=401, detail="Passwort erforderlich")
+    applicant = db.query(Applicant).filter(
+        Applicant.id == applicant_id,
+        Applicant.invite_source == link.partner_source,
+    ).first()
+    if not applicant:
+        raise HTTPException(status_code=404, detail="Student nicht gefunden")
+
+    wish = db.query(ApplicantEmployerWish).filter(ApplicantEmployerWish.applicant_id == applicant.id).first()
+    if data.betrieb_id is None:
+        if wish:
+            db.delete(wish)
+            db.commit()
+        return {"ok": True, "employer_wish_id": None, "employer_wish_name": None}
+
+    allowed = {o["id"]: o["name"] for o in _employer_options(db, link)}
+    if data.betrieb_id not in allowed:
+        raise HTTPException(status_code=403, detail="Dieser Arbeitgeber steht für euch nicht zur Auswahl.")
+    if wish:
+        wish.betrieb_id = data.betrieb_id
+        wish.partner_link_id = link.id
+    else:
+        db.add(ApplicantEmployerWish(applicant_id=applicant.id, betrieb_id=data.betrieb_id, partner_link_id=link.id))
+    db.commit()
+    return {"ok": True, "employer_wish_id": data.betrieb_id, "employer_wish_name": allowed[data.betrieb_id]}

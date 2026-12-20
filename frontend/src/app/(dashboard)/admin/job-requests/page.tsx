@@ -74,6 +74,7 @@ interface JobRequest {
   invite_source?: string;
   invite_source_country?: string;
   assigned_betrieb_name?: string | null;
+  partner_employer_wish?: string | null;
   created_at: string;
   updated_at?: string;
 }
@@ -1007,6 +1008,11 @@ export default function AdminJobRequests() {
                         {req.assigned_betrieb_name && (
                           <div className="text-xs text-gray-500 flex items-center gap-1 mt-0.5">
                             <Building2 className="h-3 w-3" />{req.assigned_betrieb_name}
+                          </div>
+                        )}
+                        {req.partner_employer_wish && req.partner_employer_wish !== req.assigned_betrieb_name && (
+                          <div className="text-xs text-blue-700 flex items-center gap-1 mt-0.5" title="Wunsch-Arbeitgeber laut Partner (nur Vorschlag)">
+                            ★ Wunsch Partner: {req.partner_employer_wish}
                           </div>
                         )}
                       </td>
