@@ -21,7 +21,7 @@ const FEATURES: FeatureRow[] = [
   { label: "Bewerbungen empfangen & verwalten", free: true, premium: true, icon: Check },
   { label: "Match-Score sehen", free: true, premium: true, icon: Check },
   { label: "KI-Stellengenerator (Anzeige automatisch ausfüllen)", free: false, premium: true, icon: Sparkles },
-  { label: "KI-Assistent: Bewerbungen & Stellen per Frage auswerten", free: false, premium: true, icon: Sparkles },
+  { label: "KI-Assistent: Bewerbungen auswerten & Stellen im Chat erstellen", free: false, premium: true, icon: Sparkles },
   { label: "Score-Filter & Sortierung nach Match-Score", free: false, premium: true, icon: Filter },
   { label: "Stellen hervorheben (1× pro Monat)", free: false, premium: true, icon: Star },
   { label: "Booster für mehr Reichweite (2× pro Monat)", free: false, premium: true, icon: Rocket },

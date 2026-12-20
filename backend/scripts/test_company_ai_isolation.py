@@ -239,5 +239,87 @@ for t in ca.TOOLS:
     assert t["input_schema"].get("additionalProperties") is False, t["name"]
     assert not any(w in t["name"] for w in ("delete", "update", "set", "create", "send")), t["name"]
 
+write_tools = [t["name"] for t in ca.TOOLS if not t["name"].startswith(("list_", "search_", "get_", "application_", "job_"))]
+assert write_tools == ["propose_job_posting"], write_tools
+
+# 9) Stellen-Vorschlag: speichert nichts, nur Klick desselben Nutzers derselben Firma legt an
+import asyncio  # noqa: E402
+from fastapi import BackgroundTasks  # noqa: E402
+from app.api import jobs as jobs_api  # noqa: E402
+from app.models.ai_assistant import CompanyAIPendingAction  # noqa: E402
+
+
+async def _noop(*a, **k):
+    return None
+
+ctx_conv = ca.CompanyCtx(comp_a.id, comp_a.company_name, owner_a.id, conv_id)
+jobs_before = db.query(JobPosting).count()
+good = {"title": "Servicekraft (m/w/d)", "location": "München", "position_types": ["saisonjob"],
+        "description": "Wir suchen Verstärkung.\n<script>alert(1)</script>\n- Punkt eins\n- **Punkt** zwei",
+        "salary_min": 15, "salary_type": "hourly", "start_date": "2027-05-01", "end_date": "2027-09-30",
+        "company_id": comp_b.id}  # eingeschleuste company_id muss wirkungslos sein
+out = json.loads(ca._run_tool(db, "propose_job_posting", good, ctx_conv)[0])
+pid = out["proposal_id"]
+assert db.query(JobPosting).count() == jobs_before, "Vorschlag hat schon gespeichert"
+desc = db.query(CompanyAIPendingAction).get(pid).payload["description"]
+assert "<script>" not in desc and "&lt;script&gt;" in desc and "<li>Punkt zwei</li>" in desc, desc
+
+for bad in ({**good, "salary_min": 5}, {**good, "position_types": ["chef"]}, {**good, "title": ""},
+            {**good, "start_date": "2027-09-01", "end_date": "2027-05-01"}, {**good, "country": "US"}):
+    o, err = ca._run_tool(db, "propose_job_posting", bad, ctx_conv)
+    assert err, f"Ungültiger Vorschlag akzeptiert: {o}"
+o, err = ca._run_tool(db, "propose_job_posting", good, ctx_a)  # ohne Gespräch
+assert err
+
+
+def confirm(aid, who, publish=False):
+    return asyncio.run(ca.confirm_action(aid, ca.ConfirmJobRequest(publish=publish), BackgroundTasks(), who, db))
+
+
+for who in ((owner_b, comp_b), (member_a, comp_a)):  # fremde Firma / anderer Nutzer derselben Firma
+    try:
+        confirm(pid, who)
+        raise AssertionError(f"{who[0].email} konnte fremden Vorschlag bestätigen")
+    except HTTPException as e:
+        assert e.status_code in (403, 404), e.status_code
+assert db.query(JobPosting).count() == jobs_before
+
+with patch.object(jobs_api.google_indexing_service, "request_indexing", _noop):
+    res = confirm(pid, (owner_a, comp_a))
+assert res["state"] == "confirmed", res
+new_job = db.query(JobPosting).get(res["result"]["job_id"])
+assert new_job.company_id == comp_a.id and new_job.is_draft and not new_job.is_active, "Entwurf falsch angelegt"
+try:
+    confirm(pid, (owner_a, comp_a))
+    raise AssertionError("Doppelt bestätigt")
+except HTTPException as e:
+    assert e.status_code == 409
+
+pid2 = json.loads(ca._run_tool(db, "propose_job_posting", {**good, "title": "Koch (m/w/d)"}, ctx_conv)[0])["proposal_id"]
+import app.services.job_notification_service as jns  # noqa: E402
+with patch.object(jobs_api.google_indexing_service, "request_indexing", _noop), \
+        patch.object(jns, "notify_applicants_about_new_job", lambda *a, **k: None):
+    res = confirm(pid2, (owner_a, comp_a), publish=True)
+pub = db.query(JobPosting).get(res["result"]["job_id"])
+assert pub.company_id == comp_a.id and pub.is_active and not pub.is_draft, "Veröffentlichung falsch"
+
+pid3 = json.loads(ca._run_tool(db, "propose_job_posting", good, ctx_conv)[0])["proposal_id"]
+try:
+    ca.cancel_action(pid3, (owner_b, comp_b), db)
+    raise AssertionError("Fremde Firma konnte verwerfen")
+except HTTPException as e:
+    assert e.status_code == 404
+assert ca.cancel_action(pid3, (owner_a, comp_a), db)["state"] == "cancelled"
+assert db.query(JobPosting).filter(JobPosting.company_id == comp_b.id).count() == 1, "Firma B bekam Stellen"
+conv_view = ca.get_conversation(conv_id, (owner_a, comp_a), db)
+assert [a["state"] for a in conv_view["actions"]] == ["confirmed", "confirmed", "cancelled"], conv_view["actions"]
+assert any(m["role"] == "note" for m in conv_view["messages"])
+
+# Intro-Flag pro Nutzer
+assert ca.quota((owner_a, comp_a), db)["intro_seen"] is False
+ca.intro_seen((owner_a, comp_a), db)
+assert ca.quota((owner_a, comp_a), db)["intro_seen"] is True
+assert ca.quota((member_a, comp_a), db)["intro_seen"] is False
+
 print(f"OK – {checks} Fremd-ID-Kombinationen + Endpunkt-, Premium-, Kontingent- und Rollenprüfungen bestanden "
       f"(Kosten Testantwort: {spent:.4f} USD)")

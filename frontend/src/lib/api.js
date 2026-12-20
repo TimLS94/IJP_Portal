@@ -790,6 +790,9 @@ export const companyAssistantAPI = {
   getQuota: () => api.get('/company/assistant/quota'),
   listConversations: () => api.get('/company/assistant/conversations'),
   getConversation: (id) => api.get(`/company/assistant/conversations/${id}`),
+  confirmAction: (id, publish) => api.post(`/company/assistant/actions/${id}/confirm`, { publish: !!publish }, { timeout: 60000 }),
+  cancelAction: (id) => api.post(`/company/assistant/actions/${id}/cancel`),
+  markIntroSeen: () => api.post('/company/assistant/intro-seen'),
 };
 
 // Public: Partner-Ansicht (kein Auth, nur Token)

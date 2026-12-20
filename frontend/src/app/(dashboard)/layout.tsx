@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import Navbar from "@/components/Navbar";
 import LanguagePrompt from "@/components/LanguagePrompt";
+import CompanyAssistantWidget from "@/components/company-assistant/CompanyAssistantWidget";
 import { Loader2 } from "lucide-react";
 
 export default function DashboardLayout({
@@ -91,6 +92,8 @@ export default function DashboardLayout({
           {children}
         </div>
       </main>
+      {/* KI-Assistent als Chat-Blase (nur Firmen; nicht auf der Vollseite) */}
+      {user?.role === "company" && !pathname?.startsWith("/company/assistent") && <CompanyAssistantWidget />}
     </>
   );
 }

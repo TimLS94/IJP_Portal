@@ -92,3 +92,32 @@ class CompanyAIAuditLog(Base):
     is_error = Column(Integer, default=0)
     usd = Column(Float, default=0.0)
     created_at = Column(DateTime(timezone=True), default=utc_now, index=True)
+
+
+class CompanyAIPendingAction(Base):
+    """Vom Firmen-Assistenten vorgeschlagene Änderung (z. B. neue Stelle). Wird NIE
+    vom Modell ausgeführt, sondern erst nach Klick auf „Bestätigen“ – und nur von
+    demselben Nutzer derselben Firma."""
+    __tablename__ = "company_ai_pending_actions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    company_id = Column(Integer, ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    conversation_id = Column(Integer, ForeignKey("company_ai_conversations.id", ondelete="CASCADE"), nullable=False, index=True)
+    action_type = Column(String(50), nullable=False)          # "create_job"
+    payload = Column(JSON, nullable=False)
+    preview = Column(JSON, nullable=True)
+    summary = Column(String(500), nullable=True)
+    state = Column(String(20), nullable=False, default="pending")  # pending|running|confirmed|cancelled|failed|expired
+    result = Column(JSON, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class CompanyAIUserPref(Base):
+    """Server-seitig statt localStorage: ob sich das Chat-Widget schon vorgestellt hat."""
+    __tablename__ = "company_ai_user_prefs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    intro_seen_at = Column(DateTime(timezone=True), nullable=True)
