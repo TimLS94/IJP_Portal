@@ -335,6 +335,27 @@ try:
 except HTTPException as e:
     assert e.status_code == 403
 
+# Pilotfirmen über Admin-Panel (DB) – ohne Env
+set_setting(db, ca.SETTING_KEY, "pilot")
+assert not ca._enabled_for(comp_b, db)
+admin_u = mk_user("admin@x.de", UserRole.ADMIN)
+db.commit()
+r = ca.set_company_ai_pilots(ca.PilotIdsRequest(company_ids=[comp_b.id]), admin_u, db)
+assert ca._enabled_for(comp_b, db) and not ca._enabled_for(comp_a, db), r
+assert r["pilots"][0]["company_name"] == comp_b.company_name
+try:
+    ca.set_company_ai_pilots(ca.PilotIdsRequest(company_ids=[999999]), admin_u, db)
+    raise AssertionError("Unbekannte Firma als Pilot akzeptiert")
+except HTTPException as e:
+    assert e.status_code == 400
+try:
+    ca.set_company_ai_pilots(ca.PilotIdsRequest(company_ids=[comp_a.id]), owner_a, db)
+    raise AssertionError("Firma konnte Pilotliste ändern")
+except HTTPException as e:
+    assert e.status_code == 403
+ca.set_company_ai_pilots(ca.PilotIdsRequest(company_ids=[]), admin_u, db)
+assert not ca._enabled_for(comp_b, db)
+
 # Chat-Blase ausblenden pro Nutzer
 ca.set_widget_hidden(ca.WidgetPrefRequest(hidden=True), (member_a, comp_a), db)
 assert ca.quota((member_a, comp_a), db)["widget_hidden"] and not ca.quota((owner_a, comp_a), db)["widget_hidden"]

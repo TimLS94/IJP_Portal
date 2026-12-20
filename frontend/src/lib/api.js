@@ -780,6 +780,7 @@ export const aiAssistantAPI = {
   getCredit: () => api.get('/admin/assistant/credit', { timeout: 60000 }),
   getCompanyAI: () => api.get('/admin/assistant/company-ai'),
   setCompanyAI: (mode) => api.put('/admin/assistant/company-ai', { mode }),
+  setCompanyAIPilots: (companyIds) => api.put('/admin/assistant/company-ai/pilots', { company_ids: companyIds }),
   getCompanyUsage: () => api.get('/admin/assistant/company-usage'),
   addTopUp: (amountUsd, toppedUpOn, note) =>
     api.post('/admin/assistant/credit/topups', { amount_usd: amountUsd, topped_up_on: toppedUpOn, note: note || null }),

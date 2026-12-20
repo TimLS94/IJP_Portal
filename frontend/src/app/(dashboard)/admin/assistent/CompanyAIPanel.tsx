@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { aiAssistantAPI } from "@/lib/api";
-import { Loader2, Power, FlaskConical, Building2 } from "lucide-react";
+import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
+import { Loader2, Power, FlaskConical, Building2, Search, X, Crown, AlertTriangle } from "lucide-react";
 import toast from "react-hot-toast";
 
 type Mode = "on" | "off" | "pilot";
-interface ModeInfo { mode: Mode; pilot_company_ids: string[]; premium_companies: number; budget_eur_per_week: number; }
+interface Pilot { company_id: number; company_name: string | null; is_premium: boolean; exists: boolean; from_env: boolean; }
+interface ModeInfo { mode: Mode; pilot_company_ids: string[]; pilots: Pilot[]; premium_companies: number; budget_eur_per_week: number; }
+interface CompanyHit { company_id: number; label: string; name_anschrift: string; }
 interface UsageRow { company_id: number; company_name: string | null; week_usd: number; month_usd: number; month_questions: number; }
 interface Usage { budget_usd_per_week: number; companies: UsageRow[]; month_total_usd: number; }
 
 const OPTIONS: { mode: Mode; label: string; hint: string; icon: typeof Power }[] = [
   { mode: "off", label: "Aus", hint: "Für keine Firma sichtbar (Not-Aus, auch Pilotfirmen).", icon: Power },
-  { mode: "pilot", label: "Nur Pilotfirmen", hint: "Nur Firmen aus COMPANY_AI_PILOT_COMPANY_IDS (Render).", icon: FlaskConical },
+  { mode: "pilot", label: "Nur Pilotfirmen", hint: "Nur die unten eingetragenen Pilotfirmen.", icon: FlaskConical },
   { mode: "on", label: "Alle Premium-Firmen", hint: "Chat-Blase + Seite für alle Firmen; nutzen können ihn Premium-Firmen.", icon: Building2 },
 ];
 
@@ -22,6 +24,31 @@ export default function CompanyAIPanel() {
   const [info, setInfo] = useState<ModeInfo | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [saving, setSaving] = useState<Mode | null>(null);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<CompanyHit[]>([]);
+  const [pilotBusy, setPilotBusy] = useState(false);
+
+  useEffect(() => {
+    if (q.trim().length < 2) { setHits([]); return; }
+    const t = setTimeout(() => {
+      documentServiceAPI.searchCompanies(q.trim()).then((r) => setHits(r.data.companies || [])).catch(() => setHits([]));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  const savePilots = async (ids: number[]) => {
+    setPilotBusy(true);
+    try {
+      const r = await aiAssistantAPI.setCompanyAIPilots(ids);
+      setInfo(r.data);
+      setQ(""); setHits([]);
+    } catch (err: unknown) {
+      toast.error((err as { response?: { data?: { detail?: string } } })?.response?.data?.detail || "Konnte nicht gespeichert werden");
+    } finally {
+      setPilotBusy(false);
+    }
+  };
+  const dbPilotIds = (info?.pilots || []).filter((p) => !p.from_env).map((p) => p.company_id);
 
   const load = () => {
     aiAssistantAPI.getCompanyAI().then((r) => setInfo(r.data)).catch(() => toast.error("Status nicht ladbar"));
@@ -76,9 +103,50 @@ export default function CompanyAIPanel() {
       )}
       {info && (
         <p className="text-xs text-gray-500">
-          Premium-Firmen: {info.premium_companies} · Pilotfirmen-IDs: {info.pilot_company_ids.length ? info.pilot_company_ids.join(", ") : "keine"} ·
+          Premium-Firmen: {info.premium_companies} ·
           Kontingent: {info.budget_eur_per_week.toLocaleString("de-DE")} € pro Firma/Woche
         </p>
+      )}
+
+      {info && (
+        <div>
+          <h3 className="font-semibold text-gray-900 mb-1">Pilotfirmen</h3>
+          <p className="text-xs text-gray-500 mb-2">Gilt im Modus „Nur Pilotfirmen“. Die Firma braucht zusätzlich Premium (Premium-Schalter in der Nutzerverwaltung).</p>
+          <div className="space-y-1.5 mb-3">
+            {info.pilots.length === 0 && <p className="text-sm text-gray-400">Noch keine Pilotfirma.</p>}
+            {info.pilots.map((p) => (
+              <div key={p.company_id} className="flex items-center gap-2 text-sm border border-gray-100 rounded-lg px-3 py-1.5">
+                <span className="font-medium text-gray-800">{p.company_name || `Firma #${p.company_id}`}</span>
+                <span className="text-xs text-gray-400">ID {p.company_id}</span>
+                {p.is_premium
+                  ? <span className="text-xs text-amber-700 flex items-center gap-0.5"><Crown className="h-3 w-3" />Premium</span>
+                  : <span className="text-xs text-red-600 flex items-center gap-0.5"><AlertTriangle className="h-3 w-3" />kein Premium – Assistent gesperrt</span>}
+                {p.from_env
+                  ? <span className="ml-auto text-[11px] text-gray-400">aus Render-Variable</span>
+                  : <button onClick={() => savePilots(dbPilotIds.filter((i) => i !== p.company_id))} disabled={pilotBusy}
+                      className="ml-auto p-1 text-gray-400 hover:text-red-600" title="Entfernen"><X className="h-4 w-4" /></button>}
+              </div>
+            ))}
+          </div>
+          <div className="relative max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Firma suchen und als Pilot hinzufügen …"
+              className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500" />
+            {pilotBusy && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-gray-400" />}
+            {hits.length > 0 && (
+              <div className="absolute z-10 mt-1 w-full bg-white border border-gray-200 rounded-xl shadow-lg max-h-56 overflow-auto">
+                {hits.map((h) => (
+                  <button key={h.company_id} disabled={dbPilotIds.includes(h.company_id)}
+                    onClick={() => savePilots([...dbPilotIds, h.company_id])}
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-primary-50 border-b border-gray-50 last:border-0 disabled:opacity-40">
+                    <span className="font-medium">{h.label}</span>
+                    <span className="block text-xs text-gray-400 truncate">{h.name_anschrift}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       <div>

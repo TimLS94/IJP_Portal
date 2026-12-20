@@ -118,8 +118,23 @@ def _global_mode(db: Session) -> str:
     return "on" if settings.COMPANY_AI_ENABLED else "pilot"
 
 
-def _pilot_ids() -> set:
-    return {p.strip() for p in (settings.COMPANY_AI_PILOT_COMPANY_IDS or "").split(",") if p.strip()}
+PILOT_SETTING_KEY = "company_ai_pilot_ids"  # im Admin-Panel pflegbar (zusätzlich zur Env-Variable)
+
+
+def _db_pilot_ids(db: Session) -> list:
+    from app.services.settings_service import get_setting
+    v = get_setting(db, PILOT_SETTING_KEY, None)
+    if isinstance(v, str):
+        try:
+            v = json.loads(v)
+        except ValueError:
+            v = []
+    return [int(x) for x in (v or []) if str(x).strip().lstrip("-").isdigit()]
+
+
+def _pilot_ids(db: Session) -> set:
+    env = {p.strip() for p in (settings.COMPANY_AI_PILOT_COMPANY_IDS or "").split(",") if p.strip()}
+    return env | {str(i) for i in _db_pilot_ids(db)}
 
 
 def _enabled_for(company: Company, db: Session) -> bool:
@@ -128,7 +143,7 @@ def _enabled_for(company: Company, db: Session) -> bool:
         return True
     if mode == "off":
         return False
-    return str(company.id) in _pilot_ids()
+    return str(company.id) in _pilot_ids(db)
 
 
 def _require_enabled_premium(company: Company, db: Session) -> None:
@@ -1109,8 +1124,33 @@ def _require_admin_user(user: User) -> None:
 def get_company_ai_mode(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     _require_admin_user(current_user)
     premium = db.query(func.count(Company.id)).filter(Company.is_premium == True).scalar() or 0  # noqa: E712
-    return {"mode": _global_mode(db), "pilot_company_ids": sorted(_pilot_ids()), "premium_companies": premium,
-            "budget_eur_per_week": settings.COMPANY_AI_WEEKLY_BUDGET_EUR}
+    env_ids = {p.strip() for p in (settings.COMPANY_AI_PILOT_COMPANY_IDS or "").split(",") if p.strip()}
+    ids = sorted(int(i) for i in _pilot_ids(db) if i.lstrip("-").isdigit())
+    rows = {c.id: c for c in db.query(Company).filter(Company.id.in_(ids or [0])).all()}
+    pilots = [{"company_id": i, "company_name": rows[i].company_name if i in rows else None,
+               "is_premium": bool(rows[i].is_premium) if i in rows else False,
+               "exists": i in rows, "from_env": str(i) in env_ids} for i in ids]
+    return {"mode": _global_mode(db), "pilot_company_ids": [str(i) for i in ids], "pilots": pilots,
+            "premium_companies": premium, "budget_eur_per_week": settings.COMPANY_AI_WEEKLY_BUDGET_EUR}
+
+
+class PilotIdsRequest(BaseModel):
+    company_ids: list[int] = Field(default_factory=list, max_length=50)
+
+
+@admin_router.put("/company-ai/pilots")
+def set_company_ai_pilots(data: PilotIdsRequest, current_user: User = Depends(get_current_user),
+                          db: Session = Depends(get_db)):
+    from app.services.settings_service import set_setting
+    _require_admin_user(current_user)
+    ids = sorted({int(i) for i in data.company_ids})
+    found = {cid for (cid,) in db.query(Company.id).filter(Company.id.in_(ids or [0])).all()}
+    missing = [i for i in ids if i not in found]
+    if missing:
+        raise HTTPException(status_code=400, detail=f"Firma nicht gefunden: {missing}")
+    set_setting(db, PILOT_SETTING_KEY, ids, current_user.id)
+    logger.info(f"Firmen-KI-Assistent: Pilotfirmen -> {ids} (Admin {current_user.id})")
+    return get_company_ai_mode(current_user, db)
 
 
 @admin_router.put("/company-ai")
