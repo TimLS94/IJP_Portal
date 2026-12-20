@@ -134,12 +134,41 @@ export default function DatenschutzPage() {
               <p className="text-gray-700">Diese Seite nutzt aus Sicherheitsgründen und zum Schutz der Übertragung vertraulicher Inhalte eine SSL-Verschlüsselung. Eine verschlüsselte Verbindung erkennen Sie daran, dass die Adresszeile des Browsers von &quot;http://&quot; auf &quot;https://&quot; wechselt.</p>
             </section>
 
+            {/* KI-Dienste */}
+            <section id="ki">
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">10. Einsatz von KI-Diensten</h2>
+              <div className="text-gray-700 space-y-4">
+                <h3 className="font-semibold">10.1 Anbieter</h3>
+                <p>Für einzelne Funktionen nutzen wir das Sprachmodell „Claude“ des Anbieters Anthropic. Anthropic verarbeitet die Daten als unser Auftragsverarbeiter auf Grundlage eines Vertrags zur Auftragsverarbeitung (Art. 28 DSGVO). Dabei können Daten in die USA übermittelt werden. Die Übermittlung erfolgt auf Grundlage des Angemessenheitsbeschlusses der EU-Kommission zum EU-US Data Privacy Framework (Art. 45 DSGVO) bzw. der EU-Standardvertragsklauseln (Art. 46 Abs. 2 lit. c DSGVO). Nach den Vertragsbedingungen nutzt Anthropic die übermittelten Daten nicht zum Training seiner Modelle und speichert sie nur befristet, soweit dies zur Missbrauchserkennung erforderlich ist.</p>
+
+                <h3 className="font-semibold mt-6">10.2 KI-Assistent für Arbeitgeber (Premium)</h3>
+                <p>Arbeitgeber mit Premium-Zugang können ihre eigenen Stellenanzeigen und die bei ihnen eingegangenen Bewerbungen mit einem KI-Assistenten auswerten (z. B. nach Sprachniveau, Verfügbarkeit oder Bewerbungsstatus) und neue Stellenanzeigen entwerfen lassen.</p>
+                <ul className="list-disc list-inside space-y-1 ml-4">
+                  <li><strong>Verarbeitete Daten:</strong> Name, Stelle, Bewerbungsstatus und -datum, Sprachkenntnisse, Verfügbarkeitszeitraum, Berufserfahrung, Ausbildung/Studium, Match-Wert sowie Notizen des Arbeitgebers zur Bewerbung.</li>
+                  <li><strong>Nicht übermittelt werden:</strong> Kontaktdaten (E-Mail, Telefon, Adresse), Geburtsdatum bzw. Alter, Geschlecht und Staatsangehörigkeit.</li>
+                  <li><strong>Zugriff:</strong> Der Assistent hat technisch ausschließlich Zugriff auf die Daten des jeweiligen Arbeitgebers.</li>
+                  <li><strong>Keine automatisierten Entscheidungen:</strong> Der Assistent trifft keine Auswahl- oder Eignungsentscheidungen und erstellt keine Rangfolgen von Bewerberinnen und Bewerbern; Entscheidungen trifft allein der Arbeitgeber. Eine automatisierte Entscheidung im Sinne von Art. 22 DSGVO findet nicht statt. Änderungen (z. B. das Anlegen einer Stellenanzeige) werden erst nach ausdrücklicher Bestätigung durch den Arbeitgeber ausgeführt.</li>
+                  <li><strong>Verantwortlichkeit:</strong> Für die Bewerbungsdaten ist der jeweilige Arbeitgeber verantwortlich, der sie zur Durchführung des Bewerbungsverfahrens verarbeitet (Art. 6 Abs. 1 lit. b DSGVO). Wir handeln insoweit als Auftragsverarbeiter des Arbeitgebers.</li>
+                  <li><strong>Speicherung:</strong> Gesprächsverläufe und ein Protokoll der Abfragen werden gespeichert, solange das Arbeitgeberkonto besteht.</li>
+                </ul>
+
+                <h3 className="font-semibold mt-6">10.3 Auslesen von Lebensläufen</h3>
+                <p>Wenn Sie einen Lebenslauf hochladen und die automatische Übernahme nutzen, wird der Text des Lebenslaufs an einen KI-Dienst übermittelt, der daraus Profilangaben (z. B. Name, Kontaktdaten, Ausbildung, Sprachkenntnisse) vorschlägt. Diese Vorschläge können Sie vor dem Speichern prüfen und ändern. Vorrangig nutzen wir Anthropic (Ziffer 10.1); ist dieser Dienst nicht erreichbar, nutzen wir ersatzweise OpenAI bzw. Google (Gemini), jeweils als Auftragsverarbeiter und mit den in Ziffer 10.1 genannten Garantien für Übermittlungen in Drittländer. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO (Bereitstellung der von Ihnen gewünschten Funktion).</p>
+
+                <h3 className="font-semibold mt-6">10.4 Interne Nutzung</h3>
+                <p>Unsere Mitarbeiterinnen und Mitarbeiter nutzen KI-Dienste zur Unterstützung interner Abläufe, etwa zum Vorbereiten von Dokumenten und zur Auswertung von Bewerbungsaufträgen. Dabei werden nur die jeweils erforderlichen Daten übermittelt; Entscheidungen treffen stets Menschen. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. lit. f DSGVO; unser berechtigtes Interesse liegt in einer effizienten Bearbeitung.</p>
+
+                <h3 className="font-semibold mt-6">10.5 Ihre Rechte</h3>
+                <p>Ihre Rechte aus Ziffer 4 gelten auch hier. Sie können insbesondere der Verarbeitung auf Grundlage berechtigter Interessen widersprechen (Art. 21 DSGVO).</p>
+              </div>
+            </section>
+
             {/* Änderungen */}
             <section>
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">10. Änderungen dieser Datenschutzerklärung</h2>
+              <h2 className="text-xl font-semibold text-gray-900 mb-4">11. Änderungen dieser Datenschutzerklärung</h2>
               <p className="text-gray-700">Wir behalten uns vor, diese Datenschutzerklärung anzupassen, damit sie stets den aktuellen rechtlichen Anforderungen entspricht.</p>
               <p className="text-gray-500 text-sm mt-4">
-                Stand: Oktober 2026
+                Stand: Dezember 2026
               </p>
             </section>
 
