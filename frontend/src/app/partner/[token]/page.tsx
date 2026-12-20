@@ -921,6 +921,7 @@ export default function PartnerViewPage() {
       "Semesterferien von", "Semesterferien bis",
       "IJP beauftragt am", "Status", "Pflichtdokumente", "Dokumente vollständig",
       "Unterlagen von IJP",
+      ...(hasEmployerOptions ? ["Wunsch-Arbeitgeber"] : []),
     ];
     const esc = (v: unknown) => {
       const s = v == null ? "" : String(v);
@@ -939,6 +940,7 @@ export default function PartnerViewPage() {
       a.docs_required_total > 0 ? `${a.docs_required_uploaded}/${a.docs_required_total}` : "",
       a.docs_complete ? "Ja" : "Nein",
       a.shared_documents ? a.shared_documents.length : 0,
+      ...(hasEmployerOptions ? [a.employer_wish_name ?? ""] : []),
     ]);
     const csv = [header, ...rows].map((r) => r.map(esc).join(";")).join("\r\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
@@ -985,7 +987,7 @@ export default function PartnerViewPage() {
       "", // Führerschein – nicht erfasst
       "", // Schuhgröße – nicht erfasst
       "", // Konfektionsgröße – nicht erfasst
-      "", // Werk – nicht erfasst
+      a.employer_wish_name ?? "", // Werk = Wunsch-Arbeitgeber des Partners
     ]);
     const csv = [header, ...rows].map((r) => r.map(esc).join(";")).join("\r\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
