@@ -1,6 +1,8 @@
 """
 CV-Parser: Extrahiert Profilfelder aus hochgeladenen Lebensläufen.
-Text-Extraktion via PyMuPDF, Strukturierung via OpenAI GPT-4o-mini (Fallback: Gemini).
+Text-Extraktion via PyMuPDF, Strukturierung via Claude (Anthropic), sonst Regex-Fallback.
+Bewusst KEIN OpenAI/Gemini: Lebensläufe enthalten Personendaten – nur ein KI-Dienstleister
+(Anthropic, DPA) laut Datenschutzerklärung Ziffer 10.3.
 """
 import json
 import logging
@@ -93,62 +95,14 @@ def _extract_json(raw: str) -> Optional[dict]:
         return None
 
 
-def parse_cv_with_openai(text: str, api_key: str) -> Optional[dict]:
-    """Schickt den CV-Text an OpenAI GPT-4o-mini."""
-    if not text or len(text) < 50:
-        return None
-    try:
-        from openai import OpenAI
-        # WICHTIG: harter Timeout – ohne diesen wartet das SDK bis zu 10 Min,
-        # was den Upload-Request bis zum Gateway-Timeout blockiert.
-        client = OpenAI(api_key=api_key, timeout=20.0, max_retries=1)
-        truncated = text[:12000]
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {"role": "system", "content": "Du extrahierst strukturierte Daten aus Lebensläufen. Antworte immer mit validem JSON, ohne Erklärungen."},
-                {"role": "user", "content": EXTRACTION_PROMPT + truncated},
-            ],
-            temperature=0.1,
-            max_tokens=3000,
-        )
-        raw = response.choices[0].message.content.strip()
-        return _extract_json(raw)
-    except Exception as e:
-        logger.error(f"OpenAI CV parsing failed: {e}")
-        return None
-
-
-def parse_cv_with_gemini(text: str, api_key: str) -> Optional[dict]:
-    """Schickt den CV-Text an Gemini (neues google-genai SDK)."""
-    if not text or len(text) < 50:
-        return None
-    try:
-        from google import genai
-        # Timeout in ms – verhindert unbegrenztes Blockieren des Upload-Requests.
-        try:
-            client = genai.Client(api_key=api_key, http_options={"timeout": 20000})
-        except Exception:
-            client = genai.Client(api_key=api_key)
-        truncated = text[:8000]
-        response = client.models.generate_content(
-            model="gemini-2.0-flash",
-            contents=EXTRACTION_PROMPT + truncated,
-        )
-        raw = response.text.strip()
-        return _extract_json(raw)
-    except Exception as e:
-        logger.error(f"Gemini CV parsing failed: {e}")
-        return None
-
-
 def parse_cv_with_anthropic(text: str, api_key: str) -> Optional[dict]:
     """Schickt den CV-Text an Claude (Anthropic)."""
     if not text or len(text) < 50:
         return None
     try:
         import anthropic
-        client = anthropic.Anthropic(api_key=api_key)
+        # harter Timeout: sonst blockiert ein hängender Call den Upload-Request
+        client = anthropic.Anthropic(api_key=api_key, timeout=30.0, max_retries=1)
         truncated = text[:12000]
         message = client.messages.create(
             model="claude-haiku-4-5-20251001",
@@ -518,40 +472,26 @@ def parse_cv_regex(text: str) -> dict:
     return result
 
 
-def parse_cv_sync(pdf_bytes: bytes, anthropic_key: str = "", openai_key: str = "", gemini_key: str = "") -> Optional[dict]:
-    """Synchrone Hauptfunktion: PDF → Text → AI → bereinigte Profildaten.
-    Reihenfolge: Claude → OpenAI → Gemini → Regex-Fallback.
+def parse_cv_sync(pdf_bytes: bytes, anthropic_key: str = "") -> Optional[dict]:
+    """Synchrone Hauptfunktion: PDF → Text → Claude → bereinigte Profildaten (sonst Regex).
     ACHTUNG: blockierend (PDF-Text + LLM-Call) – niemals direkt im Event-Loop
     aufrufen. Über parse_cv() (Threadpool) oder einen sync Background-Task nutzen."""
     text = extract_text_from_pdf(pdf_bytes)
     if not text:
         return None
 
-    raw_data = None
-
-    # 1. Claude (bevorzugt – der konfigurierte Key)
-    if anthropic_key:
-        raw_data = parse_cv_with_anthropic(text, anthropic_key)
-
-    # 2. OpenAI
-    if not raw_data and openai_key:
-        raw_data = parse_cv_with_openai(text, openai_key)
-
-    # 3. Gemini
-    if not raw_data and gemini_key:
-        raw_data = parse_cv_with_gemini(text, gemini_key)
-
+    raw_data = parse_cv_with_anthropic(text, anthropic_key) if anthropic_key else None
     if raw_data:
         return sanitize_parsed_data(raw_data)
 
-    # 4. Regex-Fallback (kein API-Key nötig, schwächer)
+    # Regex-Fallback (kein externer Dienst, schwächer)
     logger.info("AI parsing unavailable, using regex fallback")
     result = parse_cv_regex(text)
     return result if result else None
 
 
-async def parse_cv(pdf_bytes: bytes, anthropic_key: str = "", openai_key: str = "", gemini_key: str = "") -> Optional[dict]:
+async def parse_cv(pdf_bytes: bytes, anthropic_key: str = "") -> Optional[dict]:
     """Async-Wrapper: führt das blockierende Parsing im Threadpool aus, damit der
     Event-Loop (und alle anderen Requests) nicht eingefroren wird."""
     from starlette.concurrency import run_in_threadpool
-    return await run_in_threadpool(parse_cv_sync, pdf_bytes, anthropic_key, openai_key, gemini_key)
+    return await run_in_threadpool(parse_cv_sync, pdf_bytes, anthropic_key)
