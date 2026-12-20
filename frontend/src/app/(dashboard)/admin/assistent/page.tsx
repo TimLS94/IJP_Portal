@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useRef, Fragment } from "react";
 import { aiAssistantAPI, documentServiceAPI, crmAPI } from "@/lib/api";
-import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText, Coins, Wallet } from "lucide-react";
+import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText, Coins, Wallet, Building2 } from "lucide-react";
 import CreditPanel, { CreditInfo, money } from "./CreditPanel";
+import CompanyAIPanel from "./CompanyAIPanel";
 import ChatMarkdown from "@/components/ChatMarkdown";
 import toast from "react-hot-toast";
 
@@ -160,7 +161,7 @@ export default function KIAssistent() {
   const [costs, setCosts] = useState<Costs | null>(null);
   const loadCosts = (convId?: number | null) =>
     aiAssistantAPI.getCosts(convId || undefined).then((r) => setCosts(r.data)).catch(() => {});
-  const [view, setView] = useState<"chat" | "audit" | "credit">("chat");
+  const [view, setView] = useState<"chat" | "audit" | "credit" | "companies">("chat");
   const [credit, setCredit] = useState<CreditInfo | null>(null);
   const [creditLoading, setCreditLoading] = useState(false);
   const loadCredit = () => {
@@ -332,9 +333,15 @@ export default function KIAssistent() {
               <span className={`text-xs ${credit.remaining_usd < 5 ? "text-red-600 font-semibold" : "text-gray-500"}`}>ca. {money(credit.remaining_usd)}</span>
             )}
           </button>
+          <button onClick={() => setView("companies")}
+            className={`mt-2 w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border text-sm ${view === "companies" ? "border-primary-300 bg-primary-50 text-primary-700" : "border-gray-200 text-gray-700 hover:bg-gray-50"}`}>
+            <Building2 className="h-4 w-4" /> Firmen-Assistent
+          </button>
         </aside>
 
-        {view === "credit" ? (
+        {view === "companies" ? (
+          <CompanyAIPanel />
+        ) : view === "credit" ? (
           <CreditPanel credit={credit} loading={creditLoading} reload={loadCredit} />
         ) : view === "audit" ? (
         <section className="bg-white rounded-xl border border-gray-200 p-4 h-[75vh] overflow-y-auto">

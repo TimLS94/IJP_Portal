@@ -105,15 +105,34 @@ def require_company(current_user: User = Depends(get_current_user), db: Session 
     return current_user, company
 
 
-def _enabled_for(company: Company) -> bool:
-    if settings.COMPANY_AI_ENABLED:
+SETTING_KEY = "company_ai_enabled"  # Admin-Schalter (GlobalSettings), ersetzt den Render-Env-Wert
+
+
+def _global_mode(db: Session) -> str:
+    """'on' = für alle Premium-Firmen, 'off' = für niemanden (Not-Aus, auch Pilotfirmen aus),
+    'pilot' = nur COMPANY_AI_PILOT_COMPANY_IDS. Ohne DB-Wert gilt die Env-Variable."""
+    from app.services.settings_service import get_setting
+    v = get_setting(db, SETTING_KEY, None)
+    if v in ("on", "off", "pilot"):
+        return v
+    return "on" if settings.COMPANY_AI_ENABLED else "pilot"
+
+
+def _pilot_ids() -> set:
+    return {p.strip() for p in (settings.COMPANY_AI_PILOT_COMPANY_IDS or "").split(",") if p.strip()}
+
+
+def _enabled_for(company: Company, db: Session) -> bool:
+    mode = _global_mode(db)
+    if mode == "on":
         return True
-    pilot = {p.strip() for p in (settings.COMPANY_AI_PILOT_COMPANY_IDS or "").split(",") if p.strip()}
-    return str(company.id) in pilot
+    if mode == "off":
+        return False
+    return str(company.id) in _pilot_ids()
 
 
-def _require_enabled_premium(company: Company) -> None:
-    if not _enabled_for(company):
+def _require_enabled_premium(company: Company, db: Session) -> None:
+    if not _enabled_for(company, db):
         raise HTTPException(status_code=503, detail="Der KI-Assistent ist vorübergehend deaktiviert.")
     if not bool(getattr(company, "is_premium", False)):
         raise HTTPException(status_code=403, detail="Der KI-Assistent ist Teil von Premium.")
@@ -697,7 +716,7 @@ def _quota(db: Session, company: Company) -> dict:
     used = _week_spend_usd(db, company.id)
     remaining_pct = max(0, min(100, round((1 - used / budget) * 100))) if budget > 0 else 0
     return {
-        "enabled": _enabled_for(company),
+        "enabled": _enabled_for(company, db),
         "premium": bool(getattr(company, "is_premium", False)),
         "remaining_percent": remaining_pct,
         "exhausted": used >= budget,
@@ -826,7 +845,26 @@ def _own_conversation(db: Session, conv_id: int, user: User, company: Company) -
 def quota(auth: tuple = Depends(require_company), db: Session = Depends(get_db)):
     user, company = auth
     pref = db.query(CompanyAIUserPref).filter(CompanyAIUserPref.user_id == user.id).first()
-    return {**_quota(db, company), "intro_seen": bool(pref and pref.intro_seen_at)}
+    return {**_quota(db, company), "intro_seen": bool(pref and pref.intro_seen_at),
+            "widget_hidden": bool(pref and pref.widget_hidden)}
+
+
+class WidgetPrefRequest(BaseModel):
+    hidden: bool
+
+
+@router.post("/widget")
+def set_widget_hidden(data: WidgetPrefRequest, auth: tuple = Depends(require_company), db: Session = Depends(get_db)):
+    """Nutzer kann die Chat-Blase ausblenden (Assistent bleibt unter „KI-Assistent“ erreichbar)."""
+    user, _ = auth
+    pref = db.query(CompanyAIUserPref).filter(CompanyAIUserPref.user_id == user.id).first()
+    if not pref:
+        pref = CompanyAIUserPref(user_id=user.id)
+        db.add(pref)
+    pref.widget_hidden = bool(data.hidden)
+    pref.intro_seen_at = pref.intro_seen_at or datetime.now(timezone.utc)
+    db.commit()
+    return {"widget_hidden": pref.widget_hidden}
 
 
 @router.post("/intro-seen")
@@ -846,7 +884,7 @@ def intro_seen(auth: tuple = Depends(require_company), db: Session = Depends(get
 @router.post("/chat")
 def chat(data: CompanyChatRequest, auth: tuple = Depends(require_company), db: Session = Depends(get_db)):
     user, company = auth
-    _require_enabled_premium(company)
+    _require_enabled_premium(company, db)
     if _week_spend_usd(db, company.id) >= _budget_usd():
         raise HTTPException(status_code=429, detail="Das KI-Kontingent dieser Woche ist aufgebraucht. Ab Montag ist es wieder verfügbar.")
     lock = _lock_for(company.id)
@@ -967,7 +1005,7 @@ async def confirm_action(action_id: int, data: ConfirmJobRequest, background_tas
     from app.schemas.job_posting import JobPostingCreate
 
     user, company = auth
-    _require_enabled_premium(company)
+    _require_enabled_premium(company, db)
     a = _own_pending_action(db, action_id, user, company)
     if a.action_type != "create_job":
         raise HTTPException(status_code=400, detail="Unbekannter Aktionstyp")
@@ -1056,6 +1094,33 @@ def company_usage(current_user: User = Depends(get_current_user), db: Session = 
         } for cid, (u, n) in month.items()], key=lambda r: -r["month_usd"]),
         "month_total_usd": round(sum(u for u, _ in month.values()), 4),
     }
+
+
+class CompanyAIModeRequest(BaseModel):
+    mode: str = Field(..., pattern="^(on|off|pilot)$")
+
+
+def _require_admin_user(user: User) -> None:
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Admin-Rechte erforderlich")
+
+
+@admin_router.get("/company-ai")
+def get_company_ai_mode(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_admin_user(current_user)
+    premium = db.query(func.count(Company.id)).filter(Company.is_premium == True).scalar() or 0  # noqa: E712
+    return {"mode": _global_mode(db), "pilot_company_ids": sorted(_pilot_ids()), "premium_companies": premium,
+            "budget_eur_per_week": settings.COMPANY_AI_WEEKLY_BUDGET_EUR}
+
+
+@admin_router.put("/company-ai")
+def set_company_ai_mode(data: CompanyAIModeRequest, current_user: User = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    from app.services.settings_service import set_setting
+    _require_admin_user(current_user)
+    set_setting(db, SETTING_KEY, data.mode, current_user.id)
+    logger.info(f"Firmen-KI-Assistent: Modus -> {data.mode} (Admin {current_user.id})")
+    return get_company_ai_mode(current_user, db)
 
 
 def company_spend_since(db: Session, since: datetime) -> float:

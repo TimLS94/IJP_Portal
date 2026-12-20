@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Sparkles, X, Send, Loader2, Plus, Maximize2, Crown, ShieldCheck } from "lucide-react";
+import { Sparkles, X, Send, Loader2, Plus, Maximize2, Crown, ShieldCheck, EyeOff } from "lucide-react";
+import toast from "react-hot-toast";
 import { companyAssistantAPI } from "@/lib/api";
 import { useCompanyAssistant, QuotaBar } from "./useCompanyAssistant";
 import AssistantMessages from "./AssistantMessages";
@@ -32,7 +33,15 @@ export default function CompanyAssistantWidget() {
   }, [quota]);
   useEffect(() => { if (open) endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [items, sending, open]);
 
-  if (!quota || !quota.enabled) return null;
+  if (!quota || !quota.enabled || quota.widget_hidden) return null;
+
+  const hideWidget = () => {
+    setOpen(false);
+    setIntro(false);
+    setQuota({ ...quota, widget_hidden: true, intro_seen: true });
+    companyAssistantAPI.setWidgetHidden(true).catch(() => {});
+    toast("Chat-Blase ausgeblendet – der Assistent bleibt unter „KI-Assistent“ im Menü. Dort könnt ihr sie wieder einblenden.", { duration: 6000 });
+  };
 
   const markSeen = () => {
     setIntro(false);
@@ -65,6 +74,9 @@ export default function CompanyAssistantWidget() {
                 <Plus className="h-4 w-4" />
               </button>
             )}
+            <button onClick={hideWidget} title="Chat-Blase ausblenden" className="p-1.5 rounded-lg hover:bg-white/15">
+              <EyeOff className="h-4 w-4" />
+            </button>
             <Link href="/company/assistent" onClick={() => setOpen(false)} title="Als ganze Seite öffnen (mit Verlauf)" className="p-1.5 rounded-lg hover:bg-white/15">
               <Maximize2 className="h-4 w-4" />
             </Link>
@@ -145,6 +157,9 @@ export default function CompanyAssistantWidget() {
           <button onClick={toggle}
             className="w-full px-3 py-1.5 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700">
             {quota.premium ? "Ausprobieren" : "Mehr erfahren"}
+          </button>
+          <button onClick={hideWidget} className="w-full mt-1.5 text-xs text-gray-400 hover:text-gray-600">
+            Nicht mehr anzeigen
           </button>
           <span className="absolute -bottom-1.5 right-6 h-3 w-3 rotate-45 bg-white border-r border-b border-gray-200" />
         </div>

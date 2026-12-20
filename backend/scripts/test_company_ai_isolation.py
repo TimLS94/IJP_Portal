@@ -214,7 +214,7 @@ with patch.object(ca.settings, "COMPANY_AI_ENABLED", False):
         assert e.status_code == 503
 
 with patch.object(ca.settings, "COMPANY_AI_ENABLED", False), patch.object(ca.settings, "COMPANY_AI_PILOT_COMPANY_IDS", f" {comp_a.id} "):
-    assert ca._enabled_for(comp_a) and not ca._enabled_for(comp_b)
+    assert ca._enabled_for(comp_a, db) and not ca._enabled_for(comp_b, db)
     assert ca._quota(db, comp_a)["enabled"] and not ca._quota(db, comp_b)["enabled"]
 
 # 7) Kontingent: Kosten wurden gebucht, bei Überschreitung 429
@@ -315,11 +315,35 @@ conv_view = ca.get_conversation(conv_id, (owner_a, comp_a), db)
 assert [a["state"] for a in conv_view["actions"]] == ["confirmed", "confirmed", "cancelled"], conv_view["actions"]
 assert any(m["role"] == "note" for m in conv_view["messages"])
 
+# Admin-Schalter (DB) übersteuert Env: off = Not-Aus auch für Pilotfirmen, on = alle
+from app.services.settings_service import set_setting  # noqa: E402
+with patch.object(ca.settings, "COMPANY_AI_PILOT_COMPANY_IDS", str(comp_a.id)):
+    set_setting(db, ca.SETTING_KEY, "off")
+    assert not ca._enabled_for(comp_a, db)
+    try:
+        ca.chat(ca.CompanyChatRequest(message="hi"), (owner_a, comp_a), db)
+        raise AssertionError("Admin-Not-Aus wirkt nicht")
+    except HTTPException as e:
+        assert e.status_code == 503
+    set_setting(db, ca.SETTING_KEY, "pilot")
+    assert ca._enabled_for(comp_a, db) and not ca._enabled_for(comp_b, db)
+    set_setting(db, ca.SETTING_KEY, "on")
+    assert ca._enabled_for(comp_b, db)
+try:
+    ca.set_company_ai_mode(ca.CompanyAIModeRequest(mode="off"), owner_a, db)
+    raise AssertionError("Firma konnte Admin-Schalter setzen")
+except HTTPException as e:
+    assert e.status_code == 403
+
+# Chat-Blase ausblenden pro Nutzer
+ca.set_widget_hidden(ca.WidgetPrefRequest(hidden=True), (member_a, comp_a), db)
+assert ca.quota((member_a, comp_a), db)["widget_hidden"] and not ca.quota((owner_a, comp_a), db)["widget_hidden"]
+
 # Intro-Flag pro Nutzer
 assert ca.quota((owner_a, comp_a), db)["intro_seen"] is False
 ca.intro_seen((owner_a, comp_a), db)
 assert ca.quota((owner_a, comp_a), db)["intro_seen"] is True
-assert ca.quota((member_a, comp_a), db)["intro_seen"] is False
+assert ca.quota((owner_b, comp_b), db)["intro_seen"] is False
 
 print(f"OK – {checks} Fremd-ID-Kombinationen + Endpunkt-, Premium-, Kontingent- und Rollenprüfungen bestanden "
       f"(Kosten Testantwort: {spent:.4f} USD)")

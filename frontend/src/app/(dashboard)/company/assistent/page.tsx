@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Sparkles, Send, Loader2, Plus, MessageSquare, ShieldCheck, Crown, Lock } from "lucide-react";
 import { useCompanyAssistant, QuotaBar } from "@/components/company-assistant/useCompanyAssistant";
+import { companyAssistantAPI } from "@/lib/api";
 import AssistantMessages from "@/components/company-assistant/AssistantMessages";
 
 const EXAMPLES = [
@@ -15,7 +16,7 @@ const EXAMPLES = [
 
 export default function FirmenKIAssistent() {
   const {
-    quota, loadQuota, items, conversationId, conversations, loadConversations,
+    quota, setQuota, loadQuota, items, conversationId, conversations, loadConversations,
     openConversation, newChat, send, sending, confirmAction, cancelAction,
   } = useCompanyAssistant();
   const [input, setInput] = useState("");
@@ -117,6 +118,15 @@ export default function FirmenKIAssistent() {
           <div className="border-t border-gray-100 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <QuotaBar quota={quota} />
+              <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">
+                <input type="checkbox" checked={!quota.widget_hidden}
+                  onChange={(e) => {
+                    const hidden = !e.target.checked;
+                    setQuota({ ...quota, widget_hidden: hidden });
+                    companyAssistantAPI.setWidgetHidden(hidden).catch(() => {});
+                  }} />
+                Chat-Blase unten rechts anzeigen
+              </label>
               {quota.exhausted && <span className="text-xs text-red-600">Kontingent dieser Woche aufgebraucht – ab Montag wieder verfügbar.</span>}
               {!quota.enabled && <span className="text-xs text-red-600">Vorübergehend deaktiviert.</span>}
             </div>

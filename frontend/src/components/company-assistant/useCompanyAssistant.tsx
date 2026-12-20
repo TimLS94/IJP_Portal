@@ -8,7 +8,7 @@ import { Gauge, Briefcase, MapPin, CalendarDays, Euro, Languages, Home, Loader2,
 import toast from "react-hot-toast";
 
 export interface Quota {
-  enabled: boolean; premium: boolean; remaining_percent: number; exhausted: boolean; resets_at: string; intro_seen?: boolean;
+  enabled: boolean; premium: boolean; remaining_percent: number; exhausted: boolean; resets_at: string; intro_seen?: boolean; widget_hidden?: boolean;
 }
 
 export interface JobPreview {

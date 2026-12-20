@@ -832,6 +832,26 @@ def ensure_interview_candidates_table():
 ensure_interview_candidates_table()
 
 
+
+def ensure_company_ai_pref_columns():
+    """Nachträgliche Spalte widget_hidden (Chat-Blase ausblenden) für company_ai_user_prefs.
+    Fehlt die Tabelle noch, legt create_all sie inkl. Spalte an."""
+    from sqlalchemy import text
+    from app.core.database import SessionLocal
+    db = SessionLocal()
+    try:
+        db.execute(text("ALTER TABLE company_ai_user_prefs ADD COLUMN IF NOT EXISTS widget_hidden BOOLEAN NOT NULL DEFAULT FALSE"))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.debug(f"company_ai_user_prefs.widget_hidden: {e}")
+    finally:
+        db.close()
+
+
+ensure_company_ai_pref_columns()
+
+
 def ensure_company_premium_column():
     """Fügt is_premium zu companies hinzu. Bestehende Firmen werden einmalig
     auf Premium gesetzt (Bestandskunden), neue Firmen sind standardmäßig False."""

@@ -1,5 +1,5 @@
 """KI-Assistent für Admins: Gesprächsverläufe + Audit-Log der Werkzeugaufrufe."""
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Float
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, JSON, Float, Boolean
 from app.core.database import Base, utc_now
 
 
@@ -121,3 +121,4 @@ class CompanyAIUserPref(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     intro_seen_at = Column(DateTime(timezone=True), nullable=True)
+    widget_hidden = Column(Boolean, nullable=False, default=False)

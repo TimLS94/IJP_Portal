@@ -778,6 +778,9 @@ export const aiAssistantAPI = {
   cancelAction: (id) => api.post(`/admin/assistant/actions/${id}/cancel`),
   getAudit: (limit = 300) => api.get('/admin/assistant/audit', { params: { limit } }),
   getCredit: () => api.get('/admin/assistant/credit', { timeout: 60000 }),
+  getCompanyAI: () => api.get('/admin/assistant/company-ai'),
+  setCompanyAI: (mode) => api.put('/admin/assistant/company-ai', { mode }),
+  getCompanyUsage: () => api.get('/admin/assistant/company-usage'),
   addTopUp: (amountUsd, toppedUpOn, note) =>
     api.post('/admin/assistant/credit/topups', { amount_usd: amountUsd, topped_up_on: toppedUpOn, note: note || null }),
   removeTopUp: (id) => api.delete(`/admin/assistant/credit/topups/${id}`),
@@ -793,6 +796,7 @@ export const companyAssistantAPI = {
   confirmAction: (id, publish) => api.post(`/company/assistant/actions/${id}/confirm`, { publish: !!publish }, { timeout: 60000 }),
   cancelAction: (id) => api.post(`/company/assistant/actions/${id}/cancel`),
   markIntroSeen: () => api.post('/company/assistant/intro-seen'),
+  setWidgetHidden: (hidden) => api.post('/company/assistant/widget', { hidden: !!hidden }),
 };
 
 // Public: Partner-Ansicht (kein Auth, nur Token)
