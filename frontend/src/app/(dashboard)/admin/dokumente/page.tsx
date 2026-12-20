@@ -901,22 +901,51 @@ function ArbeitgeberFormularTab() {
     return () => clearTimeout(t);
   }, [search]);
 
+  const fillOne = async (d: EmployerDoc, a: ApplicantOpt) => {
+    const isPdf = d.original_filename.toLowerCase().endsWith(".pdf");
+    const ext = isPdf ? "pdf" : "docx";
+    const mimeType = isPdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    try {
+      const res = await crmAPI.fillEmployerDoc(d.id, a.id, signDate || undefined, signPlace.trim() || undefined);
+      const url = window.URL.createObjectURL(new Blob([res.data], { type: mimeType }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${d.name}_${a.first_name}_${a.last_name}.${ext}`;
+      link.click();
+      setTimeout(() => window.URL.revokeObjectURL(url), 30000);
+      return true;
+    } catch (err: unknown) {
+      // Fehlertext steckt bei responseType "blob" im Blob
+      let detail = "";
+      try {
+        const data = (err as { response?: { data?: Blob } })?.response?.data;
+        if (data instanceof Blob) detail = JSON.parse(await data.text())?.detail || "";
+      } catch { /* ignore */ }
+      toast.error(`${d.name}: ${detail || "Fehler beim Ausfüllen"}`, { duration: 6000 });
+      return false;
+    }
+  };
+
   const handleFill = async () => {
     if (!selectedDoc || !selectedApplicant) return;
     setFilling(true);
     try {
-      const isPdf = selectedDoc.original_filename.toLowerCase().endsWith(".pdf");
-      const ext = isPdf ? "pdf" : "docx";
-      const mimeType = isPdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-      const res = await crmAPI.fillEmployerDoc(selectedDoc.id, selectedApplicant.id, signDate || undefined, signPlace.trim() || undefined);
-      const url = window.URL.createObjectURL(new Blob([res.data], { type: mimeType }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${selectedDoc.name}_${selectedApplicant.first_name}_${selectedApplicant.last_name}.${ext}`;
-      link.click();
-      window.URL.revokeObjectURL(url);
-      toast.success("Dokument heruntergeladen");
-    } catch { toast.error("Fehler beim Ausfüllen"); } finally { setFilling(false); }
+      if (await fillOne(selectedDoc, selectedApplicant)) toast.success("Dokument heruntergeladen");
+    } finally { setFilling(false); }
+  };
+
+  const siblingDocs = selectedDoc ? docs.filter((d) => d.company_id === selectedDoc.company_id) : [];
+  const handleFillAll = async () => {
+    if (!selectedApplicant || siblingDocs.length < 2) return;
+    setFilling(true);
+    let ok = 0;
+    try {
+      for (const d of siblingDocs) {
+        if (await fillOne(d, selectedApplicant)) ok += 1;
+        await new Promise((r) => setTimeout(r, 400)); // Browser lässt mehrere Downloads sonst evtl. fallen
+      }
+      if (ok) toast.success(`${ok} von ${siblingDocs.length} Formularen heruntergeladen`);
+    } finally { setFilling(false); }
   };
 
   if (loading) return <div className="card py-16 text-center text-gray-400">Lädt…</div>;
@@ -924,7 +953,7 @@ function ArbeitgeberFormularTab() {
     <div className="card py-16 text-center text-gray-500">
       <FileText className="h-12 w-12 text-gray-300 mx-auto mb-3" />
       <p className="font-medium">Keine Arbeitgeber-Formulare hochgeladen.</p>
-      <p className="text-sm mt-1">Lade im CRM bei einem Arbeitgeber eine .docx-Vorlage hoch.</p>
+      <p className="text-sm mt-1">Lade im CRM bei einem Arbeitgeber eine .docx- oder .pdf-Vorlage hoch (mehrere pro Arbeitgeber möglich).</p>
     </div>
   );
 
@@ -995,6 +1024,17 @@ function ArbeitgeberFormularTab() {
           {filling ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
           {filling ? "Wird ausgefüllt…" : "Formular herunterladen"}
         </button>
+        {siblingDocs.length > 1 && (
+          <button onClick={handleFillAll} disabled={!selectedApplicant || filling}
+            className="btn-secondary flex items-center gap-2 disabled:opacity-50">
+            <FileDown className="h-4 w-4" />
+            Alle {siblingDocs.length} Formulare von {selectedDoc?.company_name || "diesem Betrieb"} herunterladen
+          </button>
+        )}
+        <p className="text-xs text-gray-400">
+          PDF-Formulare werden am Inhalt erkannt (DRV-Fragebogen, Stangl „Bewerbung für Saisonarbeit“ inkl. Bewerbungsfoto).
+          Nicht erfasste Angaben (z. B. Führerschein, Unterschrift) bleiben zum Ausfüllen von Hand frei.
+        </p>
       </div>
     </div>
   );

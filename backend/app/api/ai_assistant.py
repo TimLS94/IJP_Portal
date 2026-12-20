@@ -821,7 +821,7 @@ Status-Werte der Bewerberaufträge (Wert: Bezeichnung):
 
 Stellenarten: studentenferienjob, saisonjob, workandholiday, fachkraft, ausbildung, general.
 Vertragsvorlagen: {", ".join(f"{k} ({v['label']})" for k, v in DOC_TEMPLATES.items())}.
-Arbeitgeber-Formulare (z.B. „das Stangl-Dokument“, Fragebogen, Bewerbungsbogen) sind Vorlagen der CRM-Betriebe: erst list_employer_forms, dann prepare_employer_form. Ein Formular für einen Betrieb darf auch erstellt werden, wenn der Bewerber im Auftrag (noch) einem anderen Betrieb zugeordnet ist – weise dann kurz darauf hin, statt abzulehnen."""
+Arbeitgeber-Formulare (z.B. „das Stangl-Dokument“, Fragebogen, Bewerbungsbogen) sind Vorlagen der CRM-Betriebe: erst list_employer_forms, dann prepare_employer_form. Hat der Betrieb mehrere Formulare und nennt der Nutzer keines konkret, bereite alle vor (je ein prepare_employer_form). Ein Formular für einen Betrieb darf auch erstellt werden, wenn der Bewerber im Auftrag (noch) einem anderen Betrieb zugeordnet ist – weise dann kurz darauf hin, statt abzulehnen."""
 
 
 # ---------------------------------------------------------------------------

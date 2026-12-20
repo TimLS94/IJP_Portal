@@ -1311,6 +1311,11 @@ def _applicant_context(applicant: Applicant, db: Session) -> dict:
         "SEMESTERFERIEN_BIS":  sb_end,
         "GESCHLECHT":          "weiblich" if gender_val == "female" else ("männlich" if gender_val == "male" else ""),
         "LEBENSUNTERHALT":     "Unterstützung durch die Eltern",
+        # Rohwerte für Formulare mit Ankreuzfeldern (nicht als Platzhalter gedacht)
+        "SPRACHE_DE":          (applicant.german_level.value if hasattr(applicant.german_level, "value") else (applicant.german_level or "")),
+        "SPRACHE_EN":          (applicant.english_level.value if hasattr(applicant.english_level, "value") else (applicant.english_level or "")),
+        "SEMESTERFERIEN_TAGE": (str((applicant.semester_break_end - applicant.semester_break_start).days + 1)
+                                if applicant.semester_break_start and applicant.semester_break_end else ""),
     }
 
 
@@ -1800,7 +1805,7 @@ def fill_company_document(
     safe_name = f"{applicant.first_name}_{applicant.last_name}".replace(" ", "_")
 
     if _is_pdf(doc.original_filename):
-        filled_bytes = _fill_pdf_fragebogen_englisch(doc.file_content, context)
+        filled_bytes = _fill_pdf_template(doc.file_content, context, _applicant_photo_bytes(applicant, db))
         filename = f"{doc.name}_{safe_name}.pdf"
         media_type = "application/pdf"
     else:
@@ -1921,6 +1926,149 @@ def _fill_pdf_fragebogen_englisch(pdf_bytes: bytes, context: dict) -> bytes:
     return buf.read()
 
 
+def _fill_pdf_stangl_saisonarbeit(pdf_bytes: bytes, context: dict, photo_bytes: Optional[bytes] = None) -> bytes:
+    """Füllt die Stangl-„Bewerbung für Saisonarbeit“ (1 Seite Formular + 1 Seite Anleitung).
+    Positionen werden an den gedruckten Beschriftungen ausgerichtet (search_for), damit auch
+    eine Folgeversion (anderes Jahr) passt; Fallback sind die gemessenen Koordinaten.
+    Nicht erfasste Angaben (Führerschein, Arbeitsnummer, Fähigkeiten, Unterschrift) bleiben leer."""
+    import fitz
+
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    p = doc[0]
+    BLUE = (0, 0, 0.8)
+
+    def anchor(label: str, fallback: tuple) -> "fitz.Rect":
+        try:
+            hits = p.search_for(label)
+        except Exception:
+            hits = []
+        return hits[0] if hits else fitz.Rect(*fallback)
+
+    def T(x, y, text, size=11):
+        if text:
+            p.insert_text((x, y), str(text), fontsize=size, color=BLUE, fontname="Helvetica")
+
+    def circle(r: "fitz.Rect"):
+        p.draw_oval(fitz.Rect(r.x0 - 3, r.y0 - 1, r.x1 + 3, r.y1 + 1), color=BLUE, width=1.2)
+
+    def after(label, fallback, text, dx=4, size=11):
+        r = anchor(label, fallback)
+        T(r.x1 + dx, r.y1 - 5.5, text, size)  # knapp über der Punktlinie
+
+    after("Name:", (45.4, 123.2, 78.7, 136.5), context.get("NACHNAME", ""))
+    after("Vorname:", (45.4, 150.8, 92.0, 164.1), context.get("VORNAME", ""))
+    after("Hausnummer:", (95.0, 178.4, 162.0, 191.7), context.get("STRASSE", ""))
+    plz_ort = " ".join(x for x in [context.get("PLZ", ""), context.get("ORT", "")] if x)
+    land = context.get("LAND", "")
+    if land and land.lower() not in plz_ort.lower():
+        plz_ort = f"{plz_ort}, {land}" if plz_ort else land
+    after("Ort:", (92.7, 206.0, 113.0, 219.3), plz_ort)
+
+    # Telefon: Das Formular hat die slowakische Vorwahl „00421-“ + 2 Kästchen vorgedruckt.
+    # Unsere Bewerber kommen aus anderen Ländern -> Vordruck weiß überdecken, volle Nummer eintragen.
+    phone = context.get("TELEFON", "")
+    if phone:
+        tel = anchor("Telefon:", (45.4, 233.6, 86.0, 246.9))
+        p.draw_rect(fitz.Rect(tel.x1 + 1, tel.y0 - 7, tel.x1 + 160, tel.y1 + 3), color=None, fill=(1, 1, 1))
+        T(tel.x1 + 4, tel.y1 - 3, phone)
+
+    after("Geburtsdatum:", (45.4, 261.2, 118.0, 274.5), context.get("GEBURTSDATUM", ""))
+    after("Geburtsort", (293.2, 261.2, 350.0, 274.5), context.get("GEBURTSORT", ""), size=10)
+
+    # Sprache: ja ab A2 (bzw. Muttersprache), nein bei keinen Kenntnissen; unbekannt -> leer
+    def lang_yes(level: str) -> Optional[bool]:
+        level = (level or "").lower()
+        if not level:
+            return None
+        if level in ("none", "not_required"):
+            return False
+        return level not in ("a1",)
+
+    yn = p.search_for("ja/nein")  # [Englisch, Deutsch, 2 Monate]
+    def mark_yn(r: "fitz.Rect", yes: Optional[bool]):
+        if yes is None:
+            return
+        w = r.width
+        if yes:
+            circle(fitz.Rect(r.x0, r.y0, r.x0 + w * 0.30, r.y1))
+        else:
+            circle(fitz.Rect(r.x0 + w * 0.42, r.y0, r.x1, r.y1))
+
+    if len(yn) >= 3:
+        mark_yn(yn[0], lang_yes(context.get("SPRACHE_EN", "")))
+        mark_yn(yn[1], lang_yes(context.get("SPRACHE_DE", "")))
+        weeks = context.get("SEMESTERFERIEN_TAGE")
+        mark_yn(yn[2], None if weeks in (None, "") else int(weeks) >= 60)
+
+    after("Unterlagen von", (107.0, 426.8, 181.3, 440.1), "IJP International Job Placement", dx=8, size=10)
+
+    # „Student ab 21 Jahre“ einkreisen (Teil eines langen Wortes -> Breite aus Zeichenanteil)
+    st = p.search_for("Student ab 21 Jahre")
+    if st:
+        circle(fitz.Rect(st[0].x0, st[0].y0, st[-1].x1, st[-1].y1))
+    else:
+        circle(fitz.Rect(278.0, 454.4, 371.0, 467.7))
+
+    # Bewerbungsfoto ins FOTO-Feld (falls hochgeladen und lesbar)
+    if photo_bytes:
+        box = None
+        for d in p.get_drawings():
+            r = d.get("rect")
+            if r and 80 < r.width < 160 and 90 < r.height < 180 and r.y0 < 250:
+                box = r
+                break
+        box = box or fitz.Rect(448.2, 73.2, 562.1, 198.4)
+        try:
+            p.draw_rect(fitz.Rect(box.x0 + 1, box.y0 + 1, box.x1 - 1, box.y1 - 1), color=None, fill=(1, 1, 1))
+            p.insert_image(fitz.Rect(box.x0 + 2, box.y0 + 2, box.x1 - 2, box.y1 - 2), stream=photo_bytes, keep_proportion=True)
+        except Exception as exc:
+            logger.warning(f"Stangl-Formular: Foto konnte nicht eingesetzt werden: {exc}")
+
+    buf = io.BytesIO()
+    doc.save(buf)
+    buf.seek(0)
+    return buf.read()
+
+
+def _fill_pdf_template(pdf_bytes: bytes, context: dict, photo_bytes: Optional[bytes] = None) -> bytes:
+    """Wählt den passenden PDF-Füller anhand des Formularinhalts. Mehrere Vorlagen je
+    Betrieb sind möglich; jede PDF wird an ihrem Text erkannt."""
+    import fitz
+    try:
+        d = fitz.open(stream=pdf_bytes, filetype="pdf")
+        first_text = d[0].get_text() if len(d) else ""
+        pages = len(d)
+    except Exception:
+        raise HTTPException(status_code=400, detail="PDF-Vorlage konnte nicht gelesen werden")
+    if "Bewerbung für Saisonarbeit" in first_text or "Bewerbung fur Saisonarbeit" in first_text:
+        return _fill_pdf_stangl_saisonarbeit(pdf_bytes, context, photo_bytes)
+    if pages >= 6:
+        return _fill_pdf_fragebogen_englisch(pdf_bytes, context)
+    raise HTTPException(
+        status_code=400,
+        detail="Für diese PDF-Vorlage gibt es noch keine automatische Ausfüllung. "
+               "Bitte als .docx hochladen oder IJP-Technik Bescheid geben.",
+    )
+
+
+def _applicant_photo_bytes(applicant: Applicant, db: Session) -> Optional[bytes]:
+    """Neuestes Bewerbungsfoto (JPG/PNG) des Bewerbers – für Formulare mit Fotofeld."""
+    import asyncio
+    from app.models.document import Document, DocumentType
+    from app.services.storage_service import storage_service
+    doc = (db.query(Document)
+           .filter(Document.applicant_id == applicant.id, Document.document_type == DocumentType.PHOTO)
+           .order_by(Document.uploaded_at.desc()).first())
+    if not doc or not (doc.mime_type or "").lower().startswith("image/") or "heic" in (doc.mime_type or "").lower():
+        return None
+    try:
+        ok, content, _ = asyncio.run(storage_service.download_file(doc.file_path))
+        return content if ok else None
+    except Exception as exc:
+        logger.warning(f"Bewerbungsfoto {doc.id} nicht ladbar: {exc}")
+        return None
+
+
 def _is_pdf(filename: str) -> bool:
     return filename.lower().endswith(".pdf")
 
@@ -1989,7 +2137,7 @@ def fill_employer_doc(
     safe_name = f"{applicant.first_name}_{applicant.last_name}".replace(" ", "_")
 
     if _is_pdf(doc.original_filename):
-        filled_bytes = _fill_pdf_fragebogen_englisch(doc.file_content, context)
+        filled_bytes = _fill_pdf_template(doc.file_content, context, _applicant_photo_bytes(applicant, db))
         filename = f"{doc.name}_{safe_name}.pdf"
         media_type = "application/pdf"
     else:
