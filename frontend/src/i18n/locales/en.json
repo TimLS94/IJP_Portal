@@ -237,8 +237,8 @@
     "passwordChanged": "Password has been changed",
     "privacyText": "I have read the",
     "privacyLink": "Privacy Policy",
-    "privacyText2": "and accept it.",
-    "privacyRequired": "You must accept the privacy policy",
+    "privacyText2": "and taken note of it.",
+    "privacyRequired": "Please confirm that you have read the privacy policy.",
     "registrationSuccess": "Registration successful!",
     "waitingForApproval": "Waiting for approval",
     "companyPendingMessage": "Your company account is currently being reviewed by our team. You will receive an email notification once your account has been activated.",
@@ -1994,7 +1994,6 @@
     "sendAnother": "Send another message",
     "sendMessage": "Send message",
     "quickResponseText": "We usually respond to your inquiry within 24 hours.",
-    "privacyAccept": "and accept it.",
     "contactInfo": "Contact Information",
     "address": "Address",
     "phone": "Phone",
@@ -2008,8 +2007,8 @@
     "vatId": "VAT ID",
     "privacyText": "I have read the",
     "privacyLink": "Privacy Policy",
-    "privacyText2": "and agree to the processing of my data.",
-    "privacyRequired": "You must agree to the privacy policy"
+    "privacyText2": "and taken note of it.",
+    "privacyRequired": "Please confirm that you have read the privacy policy."
   },
   "feedbackWidget": {
     "buttonTooltip": "Give feedback",

@@ -441,15 +441,15 @@ function CompanyRegisterContent() {
           <div className="flex items-start gap-3">
             <input
               type="checkbox"
-              {...register("privacy", { required: "Bitte akzeptieren Sie die Datenschutzerklärung" })}
+              {...register("privacy", { required: "Bitte bestätigen Sie die Kenntnisnahme der Datenschutzerklärung und die AGB" })}
               className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
             />
             <label className="text-sm text-gray-600">
-              Ich akzeptiere die{" "}
+              Ich habe die{" "}
               <Link href="/datenschutz" className="text-primary-600 hover:underline">
                 Datenschutzerklärung
               </Link>{" "}
-              und die{" "}
+              zur Kenntnis genommen und akzeptiere die{" "}
               <Link href="/agb" className="text-primary-600 hover:underline">
                 AGB
               </Link>

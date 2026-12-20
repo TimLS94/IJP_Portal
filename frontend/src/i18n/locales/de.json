@@ -237,8 +237,8 @@
     "passwordChanged": "Passwort wurde geändert",
     "privacyText": "Ich habe die",
     "privacyLink": "Datenschutzerklärung",
-    "privacyText2": "gelesen und akzeptiere diese.",
-    "privacyRequired": "Sie müssen die Datenschutzerklärung akzeptieren",
+    "privacyText2": "zur Kenntnis genommen.",
+    "privacyRequired": "Bitte bestätigen Sie, dass Sie die Datenschutzerklärung zur Kenntnis genommen haben.",
     "registrationSuccess": "Registrierung erfolgreich!",
     "waitingForApproval": "Warten auf Freischaltung",
     "companyPendingMessage": "Ihr Unternehmenskonto wird derzeit von unserem Team geprüft. Sie erhalten eine E-Mail-Benachrichtigung, sobald Ihr Konto freigeschaltet wurde.",
@@ -1994,7 +1994,6 @@
     "sendAnother": "Neue Nachricht senden",
     "sendMessage": "Nachricht senden",
     "quickResponseText": "Wir antworten in der Regel innerhalb von 24 Stunden auf Ihre Anfrage.",
-    "privacyAccept": "gelesen und akzeptiere diese.",
     "contactInfo": "Kontaktinformationen",
     "address": "Adresse",
     "phone": "Telefon",
@@ -2008,8 +2007,8 @@
     "vatId": "USt-IdNr.",
     "privacyText": "Ich habe die",
     "privacyLink": "Datenschutzerklärung",
-    "privacyText2": "gelesen und bin mit der Verarbeitung meiner Daten einverstanden.",
-    "privacyRequired": "Sie müssen der Datenschutzerklärung zustimmen"
+    "privacyText2": "zur Kenntnis genommen.",
+    "privacyRequired": "Bitte bestätigen Sie, dass Sie die Datenschutzerklärung zur Kenntnis genommen haben."
   },
   "feedbackWidget": {
     "buttonTooltip": "Feedback geben",

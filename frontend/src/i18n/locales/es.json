@@ -233,8 +233,8 @@
     "passwordChanged": "La contraseña ha sido cambiada",
     "privacyText": "He leído la",
     "privacyLink": "Política de Privacidad",
-    "privacyText2": "y la acepto.",
-    "privacyRequired": "Debe aceptar la política de privacidad",
+    "privacyText2": "y tomo conocimiento de ella.",
+    "privacyRequired": "Confirme que ha leído la política de privacidad.",
     "registrationSuccess": "¡Registro exitoso!",
     "waitingForApproval": "Esperando aprobación",
     "companyPendingMessage": "Su cuenta de empresa está siendo revisada por nuestro equipo. Recibirá una notificación por correo electrónico cuando su cuenta haya sido activada.",
@@ -1950,8 +1950,8 @@
     "companyData": "Datos de la empresa",
     "privacyText": "He leído la",
     "privacyLink": "Política de privacidad",
-    "privacyAccept": "y la acepto.",
-    "privacyRequired": "Debe aceptar la política de privacidad"
+    "privacyRequired": "Confirme que ha leído la política de privacidad.",
+    "privacyText2": "y tomo conocimiento de ella."
   },
   "feedbackWidget": {
     "buttonTooltip": "Dar feedback",
