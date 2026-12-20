@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, Fragment } from "react";
-import { aiAssistantAPI, documentServiceAPI } from "@/lib/api";
+import { aiAssistantAPI, documentServiceAPI, crmAPI } from "@/lib/api";
 import { Sparkles, Send, Loader2, Plus, Download, MessageSquare, Wrench, ShieldCheck, CheckCircle2, XCircle, Mail, Info, ScrollText, Coins, Wallet } from "lucide-react";
 import CreditPanel, { CreditInfo, money } from "./CreditPanel";
 import ChatMarkdown from "@/components/ChatMarkdown";
@@ -25,7 +25,16 @@ interface StatusAction {
   state: "pending" | "running" | "confirmed" | "cancelled" | "failed" | "expired";
   result?: { done: number[]; failed: { job_request_id: number; error: string }[] } | null;
 }
-type Action = ContractAction | StatusAction;
+interface EmployerFormAction {
+  type: "employer_form_download";
+  label: string;
+  form_id: number;
+  applicant_id: number;
+  sign_date?: string | null;
+  sign_place?: string | null;
+  filename: string;
+}
+type Action = ContractAction | StatusAction | EmployerFormAction;
 interface ToolUse { tool: string; input: Record<string, unknown>; error: boolean; }
 interface TurnCost { model: string; model_label: string; served_by: string[]; usd: number; tokens: Record<string, number>; }
 interface Costs { today_usd: number; month_usd: number; my_month_usd: number; conversation_usd?: number; }
@@ -52,6 +61,8 @@ const TOOL_LABELS: Record<string, string> = {
   platform_stats: "Kennzahlen gelesen",
   search_job_postings: "Stellen gesucht",
   prepare_contract: "Vertrag vorbereitet",
+  list_employer_forms: "Arbeitgeber-Formulare gesucht",
+  prepare_employer_form: "Arbeitgeber-Formular vorbereitet",
   confirm_status_change: "Statusänderung bestätigt",
   chat_turn: "KI-Antwort (Kosten)",
   propose_status_change: "Statusänderung vorgeschlagen",
@@ -62,6 +73,7 @@ const EXAMPLES = [
   "Welche Studenten aus Usbekistan haben Semesterferien im Juli und noch keinen Betrieb?",
   "Zeig mir die offenen CRM-Aufgaben, überfällige zuerst.",
   "Erstelle einen deutschen Vermittlungsvertrag für …",
+  "Erstelle das Stangl-Formular für …",
   "Setze für … den Status auf Visum erhalten",
 ];
 
@@ -247,6 +259,23 @@ export default function KIAssistent() {
     }
   };
 
+  const downloadEmployerForm = async (a: EmployerFormAction) => {
+    setDownloading(a.label);
+    try {
+      const r = await crmAPI.fillEmployerDoc(a.form_id, a.applicant_id, a.sign_date || undefined, a.sign_place || undefined);
+      const url = URL.createObjectURL(new Blob([r.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = a.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Formular konnte nicht erzeugt werden");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const downloadContract = async (a: ContractAction) => {
     setDownloading(a.label);
     try {
@@ -402,6 +431,13 @@ export default function KIAssistent() {
                           className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-60">
                           {downloading === a.label ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                           {a.label} (Word)
+                        </button>
+                      )}
+                      {a.type === "employer_form_download" && (
+                        <button onClick={() => downloadEmployerForm(a)} disabled={downloading === a.label}
+                          className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-green-600 text-white text-sm hover:bg-green-700 disabled:opacity-60">
+                          {downloading === a.label ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                          {a.label} ({a.filename.endsWith(".pdf") ? "PDF" : "Word"})
                         </button>
                       )}
                     </Fragment>
