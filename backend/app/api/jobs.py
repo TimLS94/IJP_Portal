@@ -1558,10 +1558,12 @@ async def ai_generate_job(
     result["contact_phone"] = company.phone or None
     result["contact_email"] = current_user.email or None
     # Standort aus Profil ergänzen, falls die KI keinen erkannt hat
+    # PLZ nur dann vom Firmensitz übernehmen, wenn auch der Ort vom Firmensitz kommt –
+    # sonst entsteht z.B. „Norderney" + Berliner PLZ (falsche Adresse im Google-JobPosting).
     if not result.get("location") and company.city:
         result["location"] = company.city
-    if not result.get("postal_code") and company.postal_code:
-        result["postal_code"] = company.postal_code
+        if not result.get("postal_code") and company.postal_code:
+            result["postal_code"] = company.postal_code
 
     return result
 
