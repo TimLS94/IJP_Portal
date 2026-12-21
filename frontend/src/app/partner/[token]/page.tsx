@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { partnerAPI } from "@/lib/api";
@@ -152,6 +152,13 @@ function DocBadge({ doc }: { doc: DocCheck }) {
 function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableStatuses, onStatusChanged, employerOptions, onWishChanged }: { entry: ApplicantEntry; onFillProfile: (id: number) => void; canEditStudents?: boolean; token: string; settableStatuses?: { value: string; label: string; color: string }[]; onStatusChanged?: () => void; employerOptions?: EmployerOption[]; onWishChanged?: (applicantId: number, id: number | null, name: string | null) => void }) {
   const { t, lang } = usePartnerT();
   const [expanded, setExpanded] = useState(false);
+  const sharedDocsRef = useRef<HTMLDivElement>(null);
+  const jumpToSharedDocs = (e: ReactMouseEvent) => {
+    e.stopPropagation();
+    setExpanded(true);
+    // nach dem Aufklappen zum Abschnitt scrollen
+    setTimeout(() => sharedDocsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
   const [savingStatus, setSavingStatus] = useState(false);
   const [travelDate, setTravelDate] = useState(entry.travel_date || "");
 
@@ -333,10 +340,15 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
               </>
             )}
             {entry.shared_documents && entry.shared_documents.length > 0 && (
-              <span className="ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-100 rounded-full px-2 py-0.5 whitespace-nowrap">
+              <button
+                type="button"
+                onClick={jumpToSharedDocs}
+                title={t("ijpProvidedDocs")}
+                className="ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-100 hover:bg-blue-100 hover:border-blue-300 rounded-full px-2 py-0.5 whitespace-nowrap cursor-pointer"
+              >
                 <Download className="h-3 w-3" />
                 {t("fromIjp", { count: entry.shared_documents.length })}
-              </span>
+              </button>
             )}
           </div>
         </div>
@@ -415,7 +427,7 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
 
           {/* Von IJP bereitgestellte Unterlagen (Download) */}
           {entry.shared_documents && entry.shared_documents.length > 0 && (
-            <div className="mt-4 pt-4 border-t border-gray-100">
+            <div ref={sharedDocsRef} className="mt-4 pt-4 border-t border-gray-100 scroll-mt-24">
               <p className="text-xs font-semibold text-gray-600 mb-2">{t("ijpProvidedDocs")}</p>
               <div className="space-y-1.5">
                 {entry.shared_documents.map((doc) => (
