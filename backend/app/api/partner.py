@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Partner"])
 
+# Gültigkeit des Zugangs, mit dem ein Partner das Studentenprofil im neuen Tab
+# ausfüllt (statt 30 Tage wie ein normaler Login).
+_ONBEHALF_TTL = timedelta(hours=8)
+
 # ── Document type labels ───────────────────────────────────────────────────────
 
 DOC_TYPE_LABELS = {
@@ -749,7 +753,7 @@ async def partner_add_applicant(token: str, data: PartnerApplicantCreate, reques
             db.rollback()
 
     from app.core.security import create_access_token
-    access_token = create_access_token(data={"sub": str(user.id)})
+    access_token = create_access_token(data={"sub": str(user.id)}, expires_delta=_ONBEHALF_TTL)
     return {
         "access_token": access_token,
         "user": {"id": user.id, "email": user.email, "role": user.role.value, "is_active": user.is_active, "portal": "ijp"},
@@ -786,7 +790,7 @@ async def partner_applicant_access(token: str, applicant_id: int, request: Reque
     # Link-Freigabe "Daten nachträglich bearbeiten erlauben" genügt – auch bei
     # Studenten mit eigenem Passwort (vom Admin pro Link gesteuert).
 
-    access_token = create_access_token(data={"sub": str(user.id)})
+    access_token = create_access_token(data={"sub": str(user.id)}, expires_delta=_ONBEHALF_TTL)
     return {
         "access_token": access_token,
         "user": {"id": user.id, "email": user.email, "role": user.role.value, "is_active": user.is_active, "portal": getattr(applicant, "portal", "ijp") or "ijp"},
@@ -879,6 +883,7 @@ async def partner_set_status(token: str, applicant_id: int, data: PartnerSetStat
     name = f"{applicant.first_name or ''} {applicant.last_name or ''}".strip() or f"Student #{applicant.id}"
 
     # IJP benachrichtigen (In-App an alle Admins + E-Mail)
+    admins = []
     try:
         admins = db.query(User).filter(User.role == UserRole.ADMIN, User.is_active == True).all()  # noqa: E712
         for a in admins:
@@ -1063,6 +1068,8 @@ async def _store_cv(c: "InterviewCandidate", file: UploadFile, db: Session) -> N
             status_code=400,
             detail=f"Datei zu groß. Maximum: {settings.MAX_FILE_SIZE // (1024 * 1024)} MB",
         )
+    if not content.lstrip()[:5].startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Die Datei ist keine gültige PDF.")
     c.cv_content = content
     c.cv_filename = fname[:255]
     c.cv_mime = "application/pdf"

@@ -48,6 +48,24 @@ class DocumentService:
         return file_content[:4] == DocumentService.PDF_MAGIC_BYTES
     
     @staticmethod
+    async def validate_pdf_upload(file: UploadFile) -> None:
+        """Prüft eine Upload-Datei (Endung, MIME, Größe, PDF-Magic-Bytes), OHNE sie
+        zu speichern, und setzt den Lesezeiger zurück. Wirft HTTPException(400).
+        Damit kann vor dem Ersetzen/Löschen alter Dokumente sicher geprüft werden."""
+        if not DocumentService.is_allowed_file(file.filename):
+            raise HTTPException(status_code=400, detail="Nur PDF-Dateien sind erlaubt. Bitte laden Sie eine PDF-Datei hoch.")
+        if file.content_type and file.content_type not in DocumentService.ALLOWED_MIME_TYPES:
+            raise HTTPException(status_code=400, detail="Nur PDF-Dateien sind erlaubt. Die hochgeladene Datei ist keine gültige PDF.")
+        content = await file.read()
+        await file.seek(0)
+        if not content:
+            raise HTTPException(status_code=400, detail="Die Datei ist leer.")
+        if len(content) > settings.MAX_FILE_SIZE:
+            raise HTTPException(status_code=400, detail=f"Datei zu groß. Maximum: {settings.MAX_FILE_SIZE / 1024 / 1024} MB")
+        if not DocumentService.is_valid_pdf(content):
+            raise HTTPException(status_code=400, detail="Die Datei ist keine gültige PDF. Bitte stellen Sie sicher, dass Sie eine echte PDF-Datei hochladen.")
+
+    @staticmethod
     async def save_file(
         file: UploadFile,
         applicant_id: int,

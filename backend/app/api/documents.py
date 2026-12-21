@@ -137,18 +137,10 @@ async def upload_document(
             detail="Bitte erstellen Sie zuerst Ihr Bewerber-Profil"
         )
     
-    # Bestehende Dokumente desselben Typs ersetzen (eine Datei pro Typ – verhindert
-    # Duplikate und verwaiste Datensätze). "Sonstiges" darf mehrfach vorkommen.
-    if document_type != DocumentType.OTHER:
-        existing_same_type = db.query(Document).filter(
-            Document.applicant_id == applicant.id,
-            Document.document_type == document_type
-        ).all()
-        for old in existing_same_type:
-            try:
-                await DocumentService.delete_file(old, db)
-            except Exception:
-                db.rollback()
+    # Erst die NEUE Datei prüfen und speichern, DANN alte Dokumente desselben Typs
+    # entfernen. (Früher wurde zuerst gelöscht – schlug der Upload dann fehl, z.B.
+    # keine gültige PDF/zu groß/Storage-Fehler, war das alte Dokument weg.)
+    await DocumentService.validate_pdf_upload(file)
 
     # Bytes lesen bevor wir an DocumentService weitergeben (für CV-Parsing)
     file_bytes = await file.read()
@@ -161,6 +153,21 @@ async def upload_document(
         description=description or "",
         db=db
     )
+
+    # Eine Datei pro Typ – verhindert Duplikate. "Sonstiges" darf mehrfach vorkommen.
+    # Freigaben (Firma/Partner) werden bewusst NICHT übernommen: eine neue Datei des
+    # Studenten geht nie automatisch an Partner/Betrieb, IJP gibt sie neu frei.
+    if document_type != DocumentType.OTHER:
+        existing_same_type = db.query(Document).filter(
+            Document.applicant_id == applicant.id,
+            Document.document_type == document_type,
+            Document.id != document.id,
+        ).all()
+        for old in existing_same_type:
+            try:
+                await DocumentService.delete_file(old, db)
+            except Exception:
+                db.rollback()
 
     # CV hochgeladen → leere Profilfelder automatisch aus CV befüllen.
     # WICHTIG: NICHT im Request-Pfad (LLM-Call kann 10–20s dauern und würde den

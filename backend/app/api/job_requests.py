@@ -1229,6 +1229,11 @@ async def send_document_to_student(
     if not file_list:
         raise HTTPException(status_code=400, detail="Bitte mindestens eine Datei auswählen")
 
+    # Alle Dateien VOR dem Speichern prüfen: sonst bleibt bei einer ungültigen
+    # zweiten Datei die erste halb gespeichert (ohne Freigabe/Benachrichtigung).
+    for f in file_list:
+        await DocumentService.validate_pdf_upload(f)
+
     saved_ids = []
     for f in file_list:
         document = await DocumentService.save_file(
