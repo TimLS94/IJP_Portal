@@ -1386,7 +1386,7 @@ export default function AdminSettingsPage() {
                     Das Dienstkonto
                     {reindexResult.service_account ? <> <strong className="font-mono">{reindexResult.service_account}</strong></> : null}
                     {" "}muss in der Google Search Console für die Property <strong>jobonportal.de</strong> als <strong>Inhaber</strong> eingetragen sein
-                    (Einstellungen → Nutzer und Berechtigungen → Nutzer hinzufügen → Berechtigung „Inhaber“).
+                    (Einstellungen → Nutzer und Berechtigungen → ⋮ neben deinem Namen → „Inhaber der Property verwalten“ → „Inhaber hinzufügen“).
                   </p>
                 )}
               </div>
