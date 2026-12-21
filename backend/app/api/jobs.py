@@ -1829,8 +1829,11 @@ async def reindex_all_jobs(
         JobPosting.is_archived == False,
         JobPosting.is_draft == False,
     ).all()
+    # Externe (BA-)Stellen sind noindex -> nicht bei Google anmelden (verschwendet Kontingent)
+    jobs = [j for j in jobs if not getattr(j, "is_external", False)]
 
     total = len(jobs)
+    error_messages: dict = {}
     sent = 0
     errors = 0
     skipped = 0
@@ -1863,7 +1866,9 @@ async def reindex_all_jobs(
                 results.append({"url": url, "status": "ok"})
             else:
                 errors += 1
-                results.append({"url": url, "status": "error"})
+                msg = google_indexing_service.last_error or "Unbekannter Fehler"
+                error_messages[msg] = error_messages.get(msg, 0) + 1
+                results.append({"url": url, "status": "error", "error": msg})
             # Rate-Limit: kurze Pause zwischen Anfragen
             await asyncio.sleep(0.1)
         except Exception as e:
@@ -1879,6 +1884,8 @@ async def reindex_all_jobs(
         "errors": errors,
         "skipped_due_to_limit": skipped,
         "api_configured": True,
+        "service_account": google_indexing_service.service_account_email,
+        "error_messages": [{"message": m, "count": c} for m, c in error_messages.items()],
         "results": results,
     }
 

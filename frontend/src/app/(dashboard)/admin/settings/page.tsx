@@ -56,6 +56,8 @@ interface ReindexResult {
   skipped_due_to_limit: number;
   api_configured: boolean;
   sitemap_pinged?: boolean;
+  service_account?: string | null;
+  error_messages?: { message: string; count: number }[];
 }
 
 const flagConfig: Record<string, { title: string; description: string; icon: typeof Users; color: string }> = {
@@ -1372,6 +1374,22 @@ export default function AdminSettingsPage() {
                 Google Indexing API ist nicht konfiguriert — Sitemap-Ping wurde gesendet.
                 Für direkte Indexierung <strong>GOOGLE_INDEXING_CREDENTIALS</strong> in Render setzen.
               </p>
+            )}
+            {(reindexResult.error_messages?.length ?? 0) > 0 && (
+              <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800 space-y-1">
+                <p className="font-semibold">Antwort von Google:</p>
+                {reindexResult.error_messages!.map((e) => (
+                  <p key={e.message} className="font-mono break-words">{e.count}× {e.message}</p>
+                ))}
+                {reindexResult.error_messages!.some((e) => /permission|ownership|403/i.test(e.message)) && (
+                  <p className="pt-1 text-red-900">
+                    Das Dienstkonto
+                    {reindexResult.service_account ? <> <strong className="font-mono">{reindexResult.service_account}</strong></> : null}
+                    {" "}muss in der Google Search Console für die Property <strong>jobonportal.de</strong> als <strong>Inhaber</strong> eingetragen sein
+                    (Einstellungen → Nutzer und Berechtigungen → Nutzer hinzufügen → Berechtigung „Inhaber“).
+                  </p>
+                )}
+              </div>
             )}
             {reindexResult.skipped_due_to_limit > 0 && (
               <p className="text-xs text-yellow-700 mt-2">

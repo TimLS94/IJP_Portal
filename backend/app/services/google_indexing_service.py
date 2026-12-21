@@ -34,6 +34,8 @@ class GoogleIndexingService:
         self.credentials = self._load_credentials()
         self._access_token = None
         self._token_expiry = 0
+        # Letzte Fehlermeldung (für die Admin-Anzeige, ohne Secrets)
+        self.last_error: Optional[str] = None
     
     def _load_credentials(self) -> Optional[dict]:
         """Lädt Google Service Account Credentials"""
@@ -111,10 +113,12 @@ class GoogleIndexingService:
                     return self._access_token
                 else:
                     logger.error(f"Google Token-Anfrage fehlgeschlagen: {response.status_code} - {response.text}")
+                    self.last_error = f"Anmeldung bei Google fehlgeschlagen ({response.status_code}): {self._google_message(response)}"
                     return None
                     
         except Exception as e:
             logger.error(f"Fehler beim Abrufen des Google Access Tokens: {e}")
+            self.last_error = f"Zugangsdaten ungültig: {type(e).__name__}"
             return None
     
     async def ping_sitemap(self) -> bool:
@@ -153,6 +157,7 @@ class GoogleIndexingService:
                 await self.ping_sitemap()
             return False
         
+        self.last_error = None
         token = await self._get_access_token()
         if not token:
             logger.error("Konnte keinen Access Token für Google Indexing API erhalten")
@@ -177,11 +182,28 @@ class GoogleIndexingService:
                     return True
                 else:
                     logger.warning(f"Google Indexierung fehlgeschlagen ({response.status_code}): {response.text}")
+                    self.last_error = f"{response.status_code}: {self._google_message(response)}"
                     return False
                     
         except Exception as e:
             logger.error(f"Fehler bei Google Indexierungsanfrage: {e}")
+            self.last_error = f"Verbindungsfehler: {type(e).__name__}"
             return False
+
+    @staticmethod
+    def _google_message(response) -> str:
+        try:
+            d = response.json()
+            err = d.get("error")
+            if isinstance(err, dict):
+                return str(err.get("message") or err.get("status") or "")[:300]
+            return str(d.get("error_description") or err or "")[:300]
+        except Exception:
+            return (response.text or "")[:300]
+
+    @property
+    def service_account_email(self) -> Optional[str]:
+        return (self.credentials or {}).get("client_email")
     
     async def index_job(self, job_slug: str, job_id: int) -> bool:
         """
