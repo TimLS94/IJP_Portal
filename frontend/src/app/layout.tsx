@@ -105,6 +105,14 @@ export default function RootLayout({
         <link rel="preconnect" href="https://accounts.google.com" />
         <link rel="dns-prefetch" href="https://accounts.google.com" />
         <link rel="preconnect" href="https://www.gstatic.com" crossOrigin="anonymous" />
+        {/* Schutz vor Abstürzen durch Browser-Übersetzung (Google Translate o.ä.):
+            die Übersetzung ersetzt Textknoten hinter React; React-Aufrufe von
+            removeChild/insertBefore auf solche Knoten würden sonst die Seite crashen. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(typeof Node!=="function"||!Node.prototype)return;var r=Node.prototype.removeChild;Node.prototype.removeChild=function(c){if(c&&c.parentNode!==this){return c;}return r.apply(this,arguments);};var i=Node.prototype.insertBefore;Node.prototype.insertBefore=function(n,ref){if(ref&&ref.parentNode!==this){return i.call(this,n,null);}return i.apply(this,arguments);};}catch(e){}})();`,
+          }}
+        />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: jsonLdHtml(organizationSchema) }}

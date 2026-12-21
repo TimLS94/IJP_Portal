@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportClientError } from "@/lib/reportClientError";
 
 export default function Error({
   error,
@@ -18,6 +19,7 @@ export default function Error({
   useEffect(() => {
     // Vollständig in der Browser-Konsole sichtbar machen
     console.error("App-Fehler [" + ref + "]:", error);
+    reportClientError(error, ref, "page");
   }, [error, ref]);
 
   const diagnostics = () => {

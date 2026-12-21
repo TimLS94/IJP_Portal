@@ -55,6 +55,17 @@ if (!i18n.isInitialized) {
         : { order: ['querystring', 'navigator'], caches: [], lookupQuerystring: 'lang' } // Speicher blockiert -> localStorage meiden
     })
   });
+
+  // <html lang> an die gewählte Sprache anpassen: sonst bietet Chrome bei
+  // englischer Oberfläche „Seite übersetzen" an, und die Browser-Übersetzung
+  // verändert das DOM hinter React (-> insertBefore/removeChild-Abstürze).
+  if (inBrowser) {
+    const syncHtmlLang = (lng) => {
+      try { if (lng) document.documentElement.lang = String(lng).split('-')[0]; } catch { /* ignore */ }
+    };
+    i18n.on('languageChanged', syncHtmlLang);
+    syncHtmlLang(i18n.language);
+  }
 }
 
 export default i18n;

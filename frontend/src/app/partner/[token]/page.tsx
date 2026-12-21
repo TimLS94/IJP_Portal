@@ -706,6 +706,9 @@ export default function PartnerViewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const t = useMemo(() => makePartnerT(lang), [lang]);
+  useEffect(() => {
+    try { document.documentElement.lang = lang; } catch { /* ignore */ }
+  }, [lang]);
 
   // Passwortschutz (vom Admin pro Link gesetzt)
   const [needPassword, setNeedPassword] = useState(false);

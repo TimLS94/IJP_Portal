@@ -64,6 +64,22 @@ def _resolve_alert_chat_id() -> str:
     return os.getenv("TELEGRAM_ALERT_CHAT_ID", "").strip()
 
 
+def notify_text(signature: str, text: str) -> None:
+    """Best effort: fertig formatierte (HTML-escapte) Alert-Nachricht senden,
+    mit demselben Throttling wie bei 500ern. Darf NIE werfen."""
+    try:
+        if not _allowed(signature):
+            return
+        chat_id = _resolve_alert_chat_id()
+        if not chat_id:
+            logger.error("Alert (kein TELEGRAM_ALERT_CHAT_ID): %s", signature)
+            return
+        from app.services import telegram_service
+        telegram_service.send_message(chat_id, text[:3900], disable_preview=True)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Alert-Versand fehlgeschlagen: %s", e)
+
+
 def notify_exception(method: str, path: str, exc: BaseException) -> None:
     """Best effort: Telegram-Alert zu einem 500er. Darf selbst NIE werfen."""
     try:

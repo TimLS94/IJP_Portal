@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { reportClientError } from "@/lib/reportClientError";
 
 // Fängt Fehler ab, die im Root-Layout auftreten (z.B. Provider-Initialisierung).
 // Muss eigenes <html>/<body> mitbringen und ohne Tailwind auskommen (Inline-Styles),
@@ -19,6 +20,7 @@ export default function GlobalError({
 
   useEffect(() => {
     console.error("Globaler App-Fehler [" + ref + "]:", error);
+    reportClientError(error, ref, "global");
   }, [error, ref]);
 
   const copy = async () => {
