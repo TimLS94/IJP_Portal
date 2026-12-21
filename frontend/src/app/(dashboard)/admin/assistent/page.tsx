@@ -20,6 +20,7 @@ interface StatusRow {
 }
 interface StatusAction {
   type: "confirm_status_change";
+  kind?: "status_change" | "betrieb_assign";
   action_id: number;
   summary: string;
   rows: StatusRow[];
@@ -65,6 +66,8 @@ const TOOL_LABELS: Record<string, string> = {
   list_employer_forms: "Arbeitgeber-Formulare gesucht",
   prepare_employer_form: "Arbeitgeber-Formular vorbereitet",
   confirm_status_change: "Statusänderung bestätigt",
+  confirm_betrieb_assign: "Arbeitgeber-Zuordnung bestätigt",
+  propose_betrieb_assignment: "Arbeitgeber-Zuordnung vorgeschlagen",
   chat_turn: "KI-Antwort (Kosten)",
   propose_status_change: "Statusänderung vorgeschlagen",
 };
@@ -93,10 +96,11 @@ function StatusCard({ action, onConfirm, onCancel, busy }: {
   const notified = action.rows.filter((r) => r.student_notified).length;
   const badge = STATE_BADGE[action.state] || STATE_BADGE.pending;
   const failed = new Map((action.result?.failed || []).map((f) => [f.job_request_id, f.error]));
+  const isBetrieb = action.kind === "betrieb_assign";
   return (
     <div className="mt-3 rounded-xl border border-amber-200 bg-white p-3">
       <div className="flex items-center justify-between gap-2 mb-2">
-        <p className="font-semibold text-gray-900">Statusänderung: {action.summary}</p>
+        <p className="font-semibold text-gray-900">{isBetrieb ? "Arbeitgeber (intern)" : "Statusänderung"}: {action.summary}</p>
         <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${badge.cls}`}>{badge.label}</span>
       </div>
       <div className="overflow-x-auto">
@@ -104,7 +108,7 @@ function StatusCard({ action, onConfirm, onCancel, busy }: {
           <thead>
             <tr className="text-left text-gray-500">
               <th className="py-1 pr-3">Auftrag</th><th className="py-1 pr-3">Name</th>
-              <th className="py-1 pr-3">Bisher</th><th className="py-1 pr-3">Neu</th><th className="py-1">E-Mail</th>
+              <th className="py-1 pr-3">Bisher</th><th className="py-1 pr-3">Neu</th>{!isBetrieb && <th className="py-1">E-Mail</th>}
             </tr>
           </thead>
           <tbody>
@@ -118,7 +122,7 @@ function StatusCard({ action, onConfirm, onCancel, busy }: {
                   {r.unchanged && <span className="ml-1 text-gray-400">(unverändert)</span>}
                   {failed.has(r.job_request_id) && <span className="ml-1 text-red-600">– {failed.get(r.job_request_id)}</span>}
                 </td>
-                <td className="py-1">{r.student_notified ? <Mail className="h-3.5 w-3.5 text-blue-600" /> : "–"}</td>
+                {!isBetrieb && <td className="py-1">{r.student_notified ? <Mail className="h-3.5 w-3.5 text-blue-600" /> : "–"}</td>}
               </tr>
             ))}
           </tbody>
@@ -128,9 +132,11 @@ function StatusCard({ action, onConfirm, onCancel, busy }: {
         <>
           <p className="mt-2 text-xs text-gray-500 flex items-center gap-1">
             <Info className="h-3.5 w-3.5" />
-            {notified > 0
-              ? `${notified} Student(en) bekommen eine E-Mail (und ggf. der Partner), wie bei manueller Änderung.`
-              : "Keine E-Mail an Studenten (interner Status)."}
+            {isBetrieb
+              ? "Keine E-Mails. Der Student erscheint danach im Betrieb-Portal dieses Arbeitgebers (nur freigegebene Unterlagen)."
+              : notified > 0
+                ? `${notified} Student(en) bekommen eine E-Mail (und ggf. der Partner), wie bei manueller Änderung.`
+                : "Keine E-Mail an Studenten (interner Status)."}
           </p>
           <div className="mt-2 flex gap-2">
             <button onClick={onConfirm} disabled={busy}
@@ -247,7 +253,7 @@ export default function KIAssistent() {
       if (confirm) {
         const failedCount = r.data.result?.failed?.length || 0;
         if (failedCount) toast.error(`${failedCount} Änderung(en) fehlgeschlagen`);
-        else toast.success("Status geändert");
+        else toast.success(a.kind === "betrieb_assign" ? "Arbeitgeber zugeordnet" : "Status geändert");
       } else {
         toast("Vorschlag verworfen");
       }
@@ -363,7 +369,7 @@ export default function KIAssistent() {
               </thead>
               <tbody>
                 {audit.map((e) => (
-                  <tr key={e.id} className={`border-b border-gray-100 align-top ${e.is_error ? "bg-red-50" : ""} ${e.tool === "confirm_status_change" ? "bg-green-50" : ""}`}>
+                  <tr key={e.id} className={`border-b border-gray-100 align-top ${e.is_error ? "bg-red-50" : ""} ${e.tool === "confirm_status_change" || e.tool === "confirm_betrieb_assign" ? "bg-green-50" : ""}`}>
                     <td className="py-1.5 pr-3 whitespace-nowrap">{e.created_at ? new Date(e.created_at).toLocaleString("de-DE") : "–"}</td>
                     <td className="py-1.5 pr-3">{e.user_email || "–"}</td>
                     <td className="py-1.5 pr-3 whitespace-nowrap font-medium">{TOOL_LABELS[e.tool] || e.tool}</td>
