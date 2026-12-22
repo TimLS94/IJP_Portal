@@ -14,6 +14,12 @@ class Settings(BaseSettings):
     # App Configuration
     APP_NAME: str = "IJP Portal API"
     DEBUG: bool = False  # WICHTIG: In Produktion immer False!
+
+    # Zwei-Faktor-Anmeldung für Admins (Notschalter: ADMIN_MFA_REQUIRED=false in Render)
+    ADMIN_MFA_REQUIRED: bool = True
+    ADMIN_SESSION_HOURS: int = 12
+    # Alarm bei Massen-Downloads von Bewerber-Dokumenten (pro Zugang und Stunde)
+    DOC_DOWNLOAD_ALERT_PER_HOUR: int = 30
     API_V1_PREFIX: str = "/api/v1"
     
     # Database (SQLite für Entwicklung, PostgreSQL/MySQL für Produktion)

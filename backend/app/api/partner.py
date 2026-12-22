@@ -579,6 +579,9 @@ async def partner_download_document(
     file_content = await DocumentService.get_file_content(document)
     if file_content is None:
         raise HTTPException(status_code=404, detail="Datei nicht gefunden")
+    from app.services import download_monitor
+    download_monitor.record(f"partner:{link.id}", f"Partner-Link {link.name}", "partner",
+                            applicant_id=document.applicant_id, document_id=document.id, request=request)
 
     safe_name = (document.original_name or "dokument.pdf").encode("ascii", "ignore").decode("ascii") or "dokument.pdf"
     return Response(
@@ -649,6 +652,9 @@ async def partner_export_documents(
 
     if added == 0:
         raise HTTPException(status_code=404, detail="Keine Dateien gefunden")
+    from app.services import download_monitor
+    download_monitor.record(f"partner:{link.id}", f"Partner-Link {link.name}", "partner",
+                            kind="zip", file_count=added, request=request)
 
     buf.seek(0)
     fname = f"unterlagen_{_re.sub(r'[^A-Za-z0-9_-]+', '_', link.name)}.zip"
@@ -1321,6 +1327,10 @@ async def partner_upload_candidate_cv(token: str, candidate_id: int, request: Re
 @router.get("/partner/{token}/interview-candidates/{candidate_id}/cv")
 async def partner_download_candidate_cv(token: str, candidate_id: int, request: Request, db: Session = Depends(get_db)):
     _link, c = _partner_own_candidate(token, candidate_id, request, db)
+    if c.cv_content:
+        from app.services import download_monitor
+        download_monitor.record(f"partner:{_link.id}", f"Partner-Link {_link.name}", "partner",
+                                kind="candidate_cv", request=request)
     return _cv_response(c)
 
 

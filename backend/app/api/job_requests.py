@@ -1,7 +1,7 @@
 """
 API Endpoints für IJP-Aufträge (Job Requests)
 """
-from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File, Form
+from fastapi import APIRouter, Depends, HTTPException, status, Query, UploadFile, File, Form, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func as _sa_func
@@ -1480,6 +1480,7 @@ async def export_job_requests_csv(
 @router.get("/admin/{request_id}/documents/download-all")
 async def download_all_documents(
     request_id: int,
+    request: Request,
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
@@ -1532,6 +1533,9 @@ async def download_all_documents(
 
     if files_added == 0:
         raise HTTPException(status_code=404, detail="Keine Dateien gefunden auf dem Server")
+    from app.services import download_monitor
+    download_monitor.record(*download_monitor.actor_for_user(current_user),
+                            applicant_id=applicant.id, kind="zip", file_count=files_added, request=request)
     
     zip_buffer.seek(0)
     filename = f"dokumente_auftrag_{req.id}_{applicant.first_name}_{applicant.last_name}.zip"

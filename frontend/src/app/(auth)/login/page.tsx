@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { getErrorMessage } from "@/lib/errors";
 import { Mail, Lock, Loader2, Eye, EyeOff } from "lucide-react";
 import GoogleLoginButton from "@/components/GoogleLoginButton";
+import AdminMfaStep, { MfaChallenge } from "@/components/auth/AdminMfaStep";
 
 interface LoginForm {
   email: string;
@@ -17,7 +18,8 @@ interface LoginForm {
 }
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, finishLogin } = useAuth();
+  const [mfa, setMfa] = useState<MfaChallenge | null>(null);
   const router = useRouter();
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
@@ -31,7 +33,28 @@ export default function LoginPage() {
   const onSubmit = async (data: LoginForm) => {
     setLoading(true);
     try {
-      const user = await login(data.email, data.password);
+      const res = await login(data.email, data.password);
+      if (res?.mfa) {
+        setMfa(res.mfa);
+        return;
+      }
+      goAfterLogin(res);
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { detail?: unknown } } };
+      const errorDetail = err.response?.data?.detail;
+
+      if (errorDetail === "Benutzer ist deaktiviert") {
+        toast.error(t("auth.accountNotActivated"), { duration: 6000 });
+      } else {
+        // 422 liefert ein Array von Objekten – niemals direkt rendern (React #31).
+        toast.error(getErrorMessage(error, t("auth.loginFailed")));
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const goAfterLogin = (user: { role: string }) => {
       toast.success(t("auth.loginSuccess"));
 
       // Deep-Link aus E-Mail (?redirect=...) beibehalten, sonst Rollen-Standard
@@ -53,19 +76,6 @@ export default function LoginPage() {
       } else {
         router.push("/");
       }
-    } catch (error: unknown) {
-      const err = error as { response?: { data?: { detail?: unknown } } };
-      const errorDetail = err.response?.data?.detail;
-
-      if (errorDetail === "Benutzer ist deaktiviert") {
-        toast.error(t("auth.accountNotActivated"), { duration: 6000 });
-      } else {
-        // 422 liefert ein Array von Objekten – niemals direkt rendern (React #31).
-        toast.error(getErrorMessage(error, t("auth.loginFailed")));
-      }
-    } finally {
-      setLoading(false);
-    }
   };
 
   return (
@@ -79,6 +89,19 @@ export default function LoginPage() {
           <p className="text-gray-600 mt-1">{t("auth.welcomeBack")}</p>
         </div>
 
+          {mfa ? (
+            <AdminMfaStep
+              challenge={mfa}
+              onCancel={() => setMfa(null)}
+              onDone={(token, user, info) => {
+                finishLogin(token, user);
+                if (info?.usedBackup) {
+                  toast(`Notfall-Code verwendet – noch ${info.backupCodesLeft ?? 0} übrig. Neue Codes unter Admin → Einstellungen.`, { duration: 8000 });
+                }
+                goAfterLogin(user);
+              }}
+            />
+          ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -165,8 +188,10 @@ export default function LoginPage() {
               )}
             </button>
           </form>
+          )}
 
         {/* Google Login für Bewerber */}
+        {!mfa && (
         <div className="mt-6">
           <div className="relative">
             <div className="absolute inset-0 flex items-center">
@@ -183,6 +208,7 @@ export default function LoginPage() {
             {t("auth.googleLoginHint")}
           </p>
         </div>
+        )}
 
         <div className="mt-6 text-center">
           <p className="text-gray-600">

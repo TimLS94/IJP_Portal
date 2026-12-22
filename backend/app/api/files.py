@@ -130,6 +130,15 @@ async def get_file(
     ext = os.path.splitext(file_path)[1].lower()
     content_type = _CONTENT_TYPES.get(ext, "application/octet-stream")
 
+    if not is_public and file_path.startswith("documents/") and not content_type.startswith("image/"):
+        try:
+            from app.services import download_monitor
+            parts = file_path.split("/")
+            aid = int(parts[1]) if len(parts) > 2 and parts[1].isdigit() else None
+            download_monitor.record(*download_monitor.actor_for_user(user), applicant_id=aid, request=request)
+        except Exception:
+            pass
+
     return Response(
         content=content,
         media_type=content_type,

@@ -65,7 +65,7 @@ async def register(user_data: UserCreate, db: Session = Depends(get_db)):
     )
 
 
-@router.post("/login", response_model=Token)
+@router.post("/login")
 async def login(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(), 
@@ -109,6 +109,12 @@ async def login(
             detail="Benutzer ist deaktiviert"
         )
     
+    # Admins: Passwort allein reicht nicht – zweiter Faktor (TOTP) erforderlich.
+    # Es wird noch KEINE Sitzung ausgestellt, nur ein kurzlebiger 2FA-Token.
+    if user.role == UserRole.ADMIN and settings.ADMIN_MFA_REQUIRED:
+        from app.api.admin_mfa import login_challenge
+        return login_challenge(user, db)
+
     # Letzten Login-Zeitpunkt aktualisieren
     user.last_login_at = datetime.utcnow()
     db.commit()

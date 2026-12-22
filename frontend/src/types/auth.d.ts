@@ -8,10 +8,20 @@ declare module "@/context/AuthContext" {
     preferred_language?: "de" | "en" | "es" | "ru" | null;
   }
 
+  interface MfaChallengeData {
+    mfa_required: true;
+    mfa_setup: boolean;
+    mfa_token: string;
+    email: string;
+  }
+
+  type LoginResult = (User & { mfa?: undefined }) | { mfa: MfaChallengeData };
+
   interface AuthContextType {
     user: User | null;
     loading: boolean;
-    login: (email: string, password: string) => Promise<User>;
+    login: (email: string, password: string) => Promise<LoginResult>;
+    finishLogin: (token: string, userData: User) => User;
     setAuth: (token: string, userData: User) => void;
     registerApplicant: (
       email: string,

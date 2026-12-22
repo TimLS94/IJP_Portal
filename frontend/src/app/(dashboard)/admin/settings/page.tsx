@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { adminAPI, jobsAPI } from "@/lib/api";
+import SecurityPanel from "./SecurityPanel";
 import toast from "react-hot-toast";
 import {
   Settings as SettingsIcon, ToggleLeft, ToggleRight, Save, Loader2,
@@ -1306,6 +1307,9 @@ export default function AdminSettingsPage() {
           </button>
         </div>
       </div>
+
+      {/* Datensicherheit: 2FA, Downloads, Löschfristen */}
+      <SecurityPanel />
 
       {/* Google Indexierung */}
       <div className="card mb-8">

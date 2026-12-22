@@ -135,6 +135,7 @@ def portal_me(
 @router.get("/documents/{document_id}")
 async def portal_download(
     document_id: int,
+    request: Request,
     betrieb_id: int = Depends(get_current_betrieb),
     db: Session = Depends(get_db),
 ):
@@ -158,6 +159,9 @@ async def portal_download(
     ok, content, _err = await storage_service.download_file(doc.file_path)
     if not ok or content is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Datei nicht verfügbar")
+    from app.services import download_monitor
+    download_monitor.record(f"betrieb:{betrieb_id}", f"Betrieb-Portal #{betrieb_id}", "betrieb",
+                            applicant_id=doc.applicant_id, document_id=doc.id, request=request)
 
     safe_name = (doc.original_name or "dokument").replace('"', "").replace("\n", " ")
     return Response(
@@ -170,6 +174,7 @@ async def portal_download(
 @router.get("/students/{request_id}/documents.zip")
 async def portal_download_all(
     request_id: int,
+    request: Request,
     betrieb_id: int = Depends(get_current_betrieb),
     db: Session = Depends(get_db),
 ):
@@ -217,6 +222,9 @@ async def portal_download_all(
 
     if files_added == 0:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Keine Dateien verfügbar")
+    from app.services import download_monitor
+    download_monitor.record(f"betrieb:{betrieb_id}", f"Betrieb-Portal #{betrieb_id}", "betrieb",
+                            applicant_id=a.id, kind="zip", file_count=files_added, request=request)
 
     zip_buffer.seek(0)
     safe = (f"{a.first_name or ''}_{a.last_name or ''}".strip("_").replace(" ", "_").replace('"', "")) or "student"

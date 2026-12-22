@@ -19,11 +19,11 @@ logger.info("Config loaded")
 from app.core.database import engine, Base, SessionLocal
 logger.info("Database module loaded")
 
-from app.api import auth, applicants, companies, jobs, applications, documents, generator, admin, blog, account, job_requests, contact, company_members, anabin, interviews, company_requests, sales, facebook, google_auth, files, notifications, ba_scraper, ijp, partner, billing, contracts, telegram, betrieb_portal, insurance, document_fill, ai_assistant, company_ai_assistant, client_errors
+from app.api import auth, applicants, companies, jobs, applications, documents, generator, admin, blog, account, job_requests, contact, company_members, anabin, interviews, company_requests, sales, facebook, google_auth, files, notifications, ba_scraper, ijp, partner, billing, contracts, telegram, betrieb_portal, insurance, document_fill, ai_assistant, company_ai_assistant, client_errors, admin_mfa, admin_security
 logger.info("API routers loaded")
 
 # Import Models für create_all
-from app.models import user, applicant, company, company_member, job_posting, application, document, blog as blog_model, password_reset, job_request, interview, company_request, facebook_post, ijp as ijp_model, contract as contract_model, job_promotion, telegram_subscriber, betrieb_access, email_suppression, insurance as insurance_model, site_metric as site_metric_model, ai_assistant as ai_assistant_model, partner_employer as partner_employer_model  # noqa: F401 (needed for create_all)
+from app.models import user, applicant, company, company_member, job_posting, application, document, blog as blog_model, password_reset, job_request, interview, company_request, facebook_post, ijp as ijp_model, contract as contract_model, job_promotion, telegram_subscriber, betrieb_access, email_suppression, insurance as insurance_model, site_metric as site_metric_model, ai_assistant as ai_assistant_model, partner_employer as partner_employer_model, security as security_model  # noqa: F401 (needed for create_all)
 logger.info("Models loaded")
 
 from app.core.seed_data import seed_database
@@ -1602,6 +1602,29 @@ async def company_expiry_reminder():
             await asyncio.sleep(1800)
 
 
+
+async def daily_retention_job():
+    """Täglich 03:00 UTC: Löschfristen anwenden (Reisepässe, falls eingeschaltet;
+    Dokument-Zugriffsprotokoll > 12 Monate). Siehe docs/datenschutz/loeschkonzept.md."""
+    from datetime import datetime
+    from app.core.database import SessionLocal
+    from app.services import retention_service
+
+    CHECK_HOUR = 3  # UTC
+    while True:
+        if datetime.utcnow().hour == CHECK_HOUR:
+            db = SessionLocal()
+            try:
+                await retention_service.run(db, triggered_by="zeitplan")
+            except Exception as e:
+                logger.error(f"Fehler beim Löschfrist-Lauf: {e}")
+                db.rollback()
+            finally:
+                db.close()
+            await asyncio.sleep(3700)  # >1h: einmal pro Tag
+        else:
+            await asyncio.sleep(1800)
+
 async def weekly_blog_writer():
     """Background-Task: Generiert automatisch Blog-Posts mit Claude (Intervall und Modus konfigurierbar).
     Restart-sicher: speichert Datum des letzten Laufs in der DB, damit ein Neustart nach dem
@@ -1782,6 +1805,9 @@ async def lifespan(app: FastAPI):
     # Starte verzögerten Telegram-Poster für neue Stellen (5 Min Delay + Vollständigkeits-Gate)
     telegram_jobs_task = asyncio.create_task(telegram_post_pending_jobs())
 
+    # Löschfristen (Reisepässe, Zugriffsprotokoll) – täglich 03:00 UTC
+    retention_task = asyncio.create_task(daily_retention_job())
+
     yield
 
     # Cleanup bei Shutdown
@@ -1793,6 +1819,7 @@ async def lifespan(app: FastAPI):
     blog_writer_task.cancel()
     telegram_promo_task.cancel()
     telegram_jobs_task.cancel()
+    retention_task.cancel()
     try:
         await cleanup_task
         await digest_task
@@ -1911,6 +1938,8 @@ app.include_router(ai_assistant.router, prefix=settings.API_V1_PREFIX)
 app.include_router(company_ai_assistant.router, prefix=settings.API_V1_PREFIX)
 app.include_router(company_ai_assistant.admin_router, prefix=settings.API_V1_PREFIX)
 app.include_router(client_errors.router, prefix=settings.API_V1_PREFIX)
+app.include_router(admin_mfa.router, prefix=settings.API_V1_PREFIX)
+app.include_router(admin_security.router, prefix=settings.API_V1_PREFIX)
 
 
 @app.get("/")

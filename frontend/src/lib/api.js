@@ -76,6 +76,12 @@ export const authAPI = {
     });
   },
   getMe: () => api.get('/auth/me'),
+  // Zwei-Faktor-Anmeldung (nur Admins)
+  mfaSetup: (mfaToken) => api.post('/auth/mfa/setup', { mfa_token: mfaToken }),
+  mfaEnable: (mfaToken, code) => api.post('/auth/mfa/enable', { mfa_token: mfaToken, code }),
+  mfaVerify: (mfaToken, code) => api.post('/auth/mfa/verify', { mfa_token: mfaToken, code }),
+  mfaStatus: () => api.get('/auth/mfa/status'),
+  mfaRegenerateBackupCodes: (code) => api.post('/auth/mfa/backup-codes', { code }),
   // E-Mail-Präferenzen
   getEmailPreferences: () => api.get('/auth/email-preferences'),
   updateEmailPreferences: (data) => api.put('/auth/email-preferences', data),
@@ -724,6 +730,13 @@ export const betriebPortalAPI = {
 export const verifyInviteToken = (token) => api.get(`/auth/verify-invite/${token}`);
 
 // Admin: Partner-Links verwalten
+// Admin: Datensicherheit (2FA-Status, Dokument-Zugriffe, Löschfristen)
+export const adminSecurityAPI = {
+  overview: () => api.get('/admin/security/overview'),
+  setPassportRetention: (enabled, months) => api.put('/admin/security/passport-retention', { enabled, ...(months ? { months } : {}) }),
+  runPassportRetention: () => api.post('/admin/security/passport-retention/run'),
+};
+
 export const adminPartnerLinksAPI = {
   list: () => api.get('/admin/partner-links'),
   create: (data) => api.post('/admin/partner-links', data),

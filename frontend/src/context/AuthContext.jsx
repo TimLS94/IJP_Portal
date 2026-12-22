@@ -78,6 +78,10 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const response = await authAPI.login(email, password);
+    // Admins: zweiter Faktor nötig -> noch keine Sitzung, Login-Seite zeigt den 2FA-Schritt
+    if (response.data?.mfa_required) {
+      return { mfa: response.data };
+    }
     const { access_token, user } = response.data;
 
     safeSet('token', access_token);
@@ -128,6 +132,15 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  // Abschluss des Admin-Logins nach bestandener 2FA
+  const finishLogin = (token, userData) => {
+    safeSet('token', token);
+    safeSet('user', JSON.stringify(userData));
+    setUser(userData);
+    try { identifyUser(userData.id, userData.role); trackLogin(userData.role); } catch {}
+    return userData;
+  };
+
   // Direkter Login mit Token und User (für OAuth)
   const setAuth = (token, userData) => {
     safeSet('token', token);
@@ -160,6 +173,7 @@ export function AuthProvider({ children }) {
     user,
     loading,
     login,
+    finishLogin,
     setAuth,
     registerApplicant,
     registerCompany,

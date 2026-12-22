@@ -463,6 +463,11 @@ async def download_document(
                 detail="Datei nicht gefunden"
             )
 
+        # Zugriff protokollieren (+ Alarm bei Massen-Downloads)
+        from app.services import download_monitor
+        download_monitor.record(*download_monitor.actor_for_user(current_user),
+                                applicant_id=document.applicant_id, document_id=document.id, request=request)
+
         # Dateiname header-sicher machen (HTTP-Header sind latin-1; Umlaute/Akzente raus)
         download_name = _friendly_filename(document, db)
         safe_name = download_name.encode("ascii", "ignore").decode("ascii") or "dokument.pdf"

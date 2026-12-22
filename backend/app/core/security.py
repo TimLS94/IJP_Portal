@@ -107,7 +107,7 @@ def get_active_user_from_token(token: Optional[str], db: Session):
     if payload is None:
         return None
     # Betrieb-/Partner-Portal-Tokens sind keine Nutzer-Tokens.
-    if payload.get("scope") in ("betrieb_portal", "partner_portal"):
+    if payload.get("scope") in ("betrieb_portal", "partner_portal", "mfa_pending"):
         return None
     user_id = payload.get("sub")
     if user_id is None:
@@ -119,7 +119,20 @@ def get_active_user_from_token(token: Optional[str], db: Session):
     user = db.query(User).filter(User.id == user_id_int).first()
     if user is None or not user.is_active:
         return None
+    if _admin_without_mfa(user, payload):
+        return None
     return user
+
+
+def _admin_without_mfa(user, payload: dict) -> bool:
+    """Admin-Sitzungen gelten nur mit bestandenem zweiten Faktor ("mfa": true).
+    Ältere Admin-Tokens (vor Einführung der 2FA, bis 30 Tage gültig) werden so ungültig."""
+    from app.models.user import UserRole
+    return (
+        settings.ADMIN_MFA_REQUIRED
+        and user.role == UserRole.ADMIN
+        and payload.get("mfa") is not True
+    )
 
 
 async def get_current_user(
@@ -141,7 +154,7 @@ async def get_current_user(
 
     # SICHERHEIT: Betrieb-Portal-Tokens sind KEINE Nutzer-Tokens und dürfen keine
     # regulären Endpunkte ansprechen (strikte Trennung der Zugangsarten).
-    if payload.get("scope") in ("betrieb_portal", "partner_portal"):
+    if payload.get("scope") in ("betrieb_portal", "partner_portal", "mfa_pending"):
         raise credentials_exception
 
     user_id: str = payload.get("sub")
@@ -164,6 +177,13 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Konto ist deaktiviert",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if _admin_without_mfa(user, payload):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Zwei-Faktor-Anmeldung erforderlich – bitte neu anmelden.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

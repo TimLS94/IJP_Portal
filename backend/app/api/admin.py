@@ -1889,6 +1889,9 @@ async def download_all_documents(
     
     if files_added == 0:
         raise HTTPException(status_code=404, detail="Keine Dateien auf dem Server gefunden")
+    from app.services import download_monitor
+    download_monitor.record(*download_monitor.actor_for_user(current_user),
+                            applicant_id=applicant_id, kind="zip", file_count=files_added)
     
     zip_buffer.seek(0)
     filename = f"dokumente_{applicant.first_name}_{applicant.last_name}_{datetime.now().strftime('%Y%m%d')}.zip"
