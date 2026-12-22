@@ -119,7 +119,15 @@ export default function DatenschutzPage() {
             {/* Speicherdauer */}
             <section>
               <h2 className="text-xl font-semibold text-gray-900 mb-4">7. Speicherdauer</h2>
-              <p className="text-gray-700">Wir speichern Ihre personenbezogenen Daten nur so lange, wie es für die Erfüllung der Zwecke, für die sie erhoben wurden, erforderlich ist oder wie es die gesetzlichen Aufbewahrungsfristen vorsehen.</p>
+              <div className="text-gray-700 space-y-4">
+                <p>Wir speichern Ihre personenbezogenen Daten nur so lange, wie es für die Erfüllung der Zwecke, für die sie erhoben wurden, erforderlich ist oder wie es die gesetzlichen Aufbewahrungsfristen vorsehen. Im Einzelnen gilt:</p>
+                <ul className="list-disc list-inside space-y-1 ml-4">
+                  <li><strong>Reisepass-Kopien:</strong> Hochgeladene Reisepässe werden 12 Monate nach dem Hochladen automatisch gelöscht. Wird der Pass danach noch benötigt (z. B. für eine laufende Vermittlung), bitten wir Sie, ihn erneut hochzuladen.</li>
+                  <li><strong>Nutzerkonto und übrige Unterlagen:</strong> Profil, Lebenslauf und weitere Dokumente speichern wir, solange Ihr Konto besteht. Löschen Sie Ihr Konto, werden Profil, Dokumente, Bewerbungen und Bewerbungsaufträge gelöscht, soweit keine gesetzlichen Aufbewahrungspflichten entgegenstehen.</li>
+                  <li><strong>Protokolle von Dokumentabrufen:</strong> Zum Schutz Ihrer Unterlagen vor unbefugtem Zugriff protokollieren wir, wer wann welche Dokumente heruntergeladen hat (Nutzerkennung, Zeitpunkt, IP-Adresse). Diese Protokolle werden nach 12 Monaten automatisch gelöscht. Rechtsgrundlage ist unser berechtigtes Interesse an der Datensicherheit (Art. 6 Abs. 1 lit. f DSGVO, Art. 32 DSGVO).</li>
+                  <li><strong>Geschäfts- und Abrechnungsunterlagen:</strong> Rechnungen und steuerlich relevante Unterlagen bewahren wir entsprechend den gesetzlichen Fristen (in der Regel 6 bzw. 8 Jahre nach § 147 AO und § 257 HGB) auf.</li>
+                </ul>
+              </div>
             </section>
 
             {/* Cookies */}
