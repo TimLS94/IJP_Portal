@@ -123,6 +123,16 @@ async def rate_limit_login(request: Request, email: Optional[str] = None):
         await check_rate_limit(f"email:{email.lower()}", "login", max_requests=5, window_seconds=60)
 
 
+async def rate_limit_partner_login(request: Request, link_token: Optional[str] = None):
+    """Rate Limit für das Partner-Link-Passwort: schützt das (vom Admin gesetzte)
+    Link-Passwort gegen Brute-Force. 5 Versuche/Minute pro IP UND 10/Minute pro
+    Link-Token (begrenzt auch einen verteilten Angriff auf genau einen Link)."""
+    ip = get_client_ip(request)
+    await check_rate_limit(f"ip:{ip}", "partner_login", max_requests=5, window_seconds=60)
+    if link_token:
+        await check_rate_limit(f"partner:{link_token}", "partner_login", max_requests=10, window_seconds=60)
+
+
 async def rate_limit_password_reset(request: Request, email: Optional[str] = None):
     """Rate Limit für Passwort-Reset: 3 Versuche pro 5 Minuten"""
     ip = get_client_ip(request)

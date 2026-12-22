@@ -433,9 +433,12 @@ async def partner_meta(token: str, db: Session = Depends(get_db)):
 
 
 @router.post("/partner/{token}/login")
-async def partner_login(token: str, data: PartnerLoginSchema, db: Session = Depends(get_db)):
+async def partner_login(token: str, data: PartnerLoginSchema, request: Request, db: Session = Depends(get_db)):
     """Prüft das vom Admin gesetzte Link-Passwort und gibt ein kurzlebiges
     Partner-Session-Token zurück (12h), das die Partner-Endpunkte autorisiert."""
+    # Brute-Force-Schutz gegen das Raten des Link-Passworts (429 bei zu vielen Versuchen)
+    from app.core.rate_limiter import rate_limit_partner_login
+    await rate_limit_partner_login(request, link_token=token)
     link = db.query(PartnerLink).filter(PartnerLink.token == token).first()
     if not link or not link.is_active:
         raise HTTPException(status_code=404, detail="Link nicht gefunden oder deaktiviert")
