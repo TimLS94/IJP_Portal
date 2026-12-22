@@ -38,10 +38,6 @@ export default function AdminReportsPage() {
   const [dismissing, setDismissing] = useState<number | null>(null);
   const [toggling, setToggling] = useState<number | null>(null);
 
-  useEffect(() => {
-    loadReports();
-  }, []);
-
   const loadReports = async () => {
     setLoading(true);
     try {
@@ -53,6 +49,10 @@ export default function AdminReportsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadReports();
+  }, []);
 
   const handleDismiss = async (reportId: number) => {
     setDismissing(reportId);

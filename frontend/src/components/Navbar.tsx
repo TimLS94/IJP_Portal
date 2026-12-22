@@ -96,6 +96,15 @@ export default function Navbar() {
       i18n.off("languageChanged", handleLanguageChange);
     };
   }, [i18n]);
+
+  const loadNotificationCount = async () => {
+    try {
+      const response = await notificationsAPI.getCount();
+      setUnreadCount(response.data.unread_count || 0);
+    } catch (error) {
+      console.error("Error loading notifications:", error);
+    }
+  };
   
   
   // Load notification count for applicants
@@ -107,15 +116,6 @@ export default function Navbar() {
       return () => clearInterval(interval);
     }
   }, [isAuthenticated, isApplicant]);
-
-  const loadNotificationCount = async () => {
-    try {
-      const response = await notificationsAPI.getCount();
-      setUnreadCount(response.data.unread_count || 0);
-    } catch (error) {
-      console.error("Error loading notifications:", error);
-    }
-  };
 
   const getNotifLocale = () => {
     const map: Record<string, string> = { de: "de-DE", en: "en-GB", es: "es-ES", ru: "ru-RU" };
@@ -282,13 +282,7 @@ export default function Navbar() {
     return t("auth.applicant");
   };
 
-  const getUserIcon = () => {
-    if (isAdmin) return Shield;
-    if (isCompany) return Building2;
-    return User;
-  };
-
-  const UserIcon = getUserIcon();
+  const UserIcon = isAdmin ? Shield : isCompany ? Building2 : User;
 
   // Don't render translated content until client is ready to avoid hydration mismatch
   if (!isClient) {

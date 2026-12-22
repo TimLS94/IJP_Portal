@@ -43,10 +43,6 @@ export default function AdminBlogPage() {
   const [aiLanguage, setAiLanguage] = useState("de");
   const [aiCategory, setAiCategory] = useState("");
 
-  useEffect(() => {
-    loadPosts();
-  }, []);
-
   const loadPosts = async () => {
     try {
       const response = await blogAPI.adminGetPosts({});
@@ -57,6 +53,10 @@ export default function AdminBlogPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadPosts();
+  }, []);
 
   const handleDelete = async (id: number) => {
     if (!confirm("Artikel wirklich löschen?")) return;

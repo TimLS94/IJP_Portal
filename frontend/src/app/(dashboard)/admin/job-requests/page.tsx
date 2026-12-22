@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useRef } from 'react';
 import { jobRequestsAPI, adminAPI, adminPartnerLinksAPI, contractsAPI, ijpAPI, betriebAccessAPI, documentsAPI } from '@/lib/api';
 import toast from 'react-hot-toast';
@@ -268,8 +269,8 @@ export default function AdminJobRequests() {
       setShowSendDoc(false);
       setSendDocFiles([]);
       loadRequestDetails(selectedRequest);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || 'Senden fehlgeschlagen');
+    } catch (err) {
+      toast.error(apiErrorDetail(err, 'Senden fehlgeschlagen'));
     } finally {
       setSendingDoc(false);
     }
@@ -313,21 +314,12 @@ export default function AdminJobRequests() {
       setShowReqDocs(false);
       setReqDocsTypes([]);
       setReqDocsMessage('');
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || 'Konnte nicht gesendet werden');
+    } catch (e) {
+      toast.error(apiErrorDetail(e, 'Konnte nicht gesendet werden'));
     } finally {
       setSendingReqDocs(false);
     }
   };
-
-  useEffect(() => {
-    loadStatusOptions();
-    loadInviteSources();
-    loadNationalities();
-    loadPartnerLinks();
-    loadContractTemplates();
-    loadBetriebe();
-  }, []);
 
   const loadBetriebe = async () => {
     try {
@@ -388,6 +380,34 @@ export default function AdminJobRequests() {
     window.URL.revokeObjectURL(url);
   };
 
+  const loadRequests = async () => {
+    setLoading(true);
+    try {
+      const params = {
+        skip: page * limit,
+        limit,
+        ...(statusFilter && { status_filter: statusFilter }),
+        ...(positionTypeFilter && { position_type: positionTypeFilter }),
+        ...(partnerSel.length > 0 && partnerMode === 'include' && { invite_sources: partnerSel }),
+        ...(partnerSel.length > 0 && partnerMode === 'exclude' && { exclude_sources: partnerSel }),
+        ...(genderFilter && { gender: genderFilter }),
+        ...(nationalityFilter && { nationality: nationalityFilter }),
+        ...(germanFilter && { german_level: germanFilter }),
+        ...(sort && { sort }),
+        ...(dateFrom && { date_from: dateFrom }),
+        ...(dateTo && { date_to: dateTo }),
+        ...(search && { search })
+      };
+      const response = await jobRequestsAPI.listRequests(params);
+      setRequests(response.data.requests);
+      setTotal(response.data.total);
+    } catch (error) {
+      toast.error('Fehler beim Laden der Aufträge');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSendContract = async () => {
     if (!selectedRequest || !selectedTemplateId) return;
     setSendingContract(true);
@@ -398,8 +418,8 @@ export default function AdminJobRequests() {
       setContract(r.data.contract);
       setSelectedTemplateId('');
       loadRequests();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.detail || 'Vertrag konnte nicht gesendet werden');
+    } catch (error) {
+      toast.error(apiErrorDetail(error, 'Vertrag konnte nicht gesendet werden'));
     } finally {
       setSendingContract(false);
     }
@@ -462,33 +482,14 @@ export default function AdminJobRequests() {
     }
   };
 
-  const loadRequests = async () => {
-    setLoading(true);
-    try {
-      const params = {
-        skip: page * limit,
-        limit,
-        ...(statusFilter && { status_filter: statusFilter }),
-        ...(positionTypeFilter && { position_type: positionTypeFilter }),
-        ...(partnerSel.length > 0 && partnerMode === 'include' && { invite_sources: partnerSel }),
-        ...(partnerSel.length > 0 && partnerMode === 'exclude' && { exclude_sources: partnerSel }),
-        ...(genderFilter && { gender: genderFilter }),
-        ...(nationalityFilter && { nationality: nationalityFilter }),
-        ...(germanFilter && { german_level: germanFilter }),
-        ...(sort && { sort }),
-        ...(dateFrom && { date_from: dateFrom }),
-        ...(dateTo && { date_to: dateTo }),
-        ...(search && { search })
-      };
-      const response = await jobRequestsAPI.listRequests(params);
-      setRequests(response.data.requests);
-      setTotal(response.data.total);
-    } catch (error) {
-      toast.error('Fehler beim Laden der Aufträge');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    loadStatusOptions();
+    loadInviteSources();
+    loadNationalities();
+    loadPartnerLinks();
+    loadContractTemplates();
+    loadBetriebe();
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

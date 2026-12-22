@@ -1,5 +1,6 @@
 "use client";
 
+import type { ApiError } from "@/lib/errors";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -41,6 +42,17 @@ export default function GoogleLoginButton({ onSuccess, portal }: GoogleLoginButt
   const buttonRef = useRef<HTMLDivElement>(null);
   const renderedRef = useRef(false);
 
+  const loadGoogleConfig = async () => {
+    try {
+      const response = await authAPI.getGoogleConfig();
+      setGoogleConfig(response.data);
+    } catch {
+      setGoogleConfig({ enabled: false });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     // 1) GSI-Script SOFORT laden (parallel zur Config) -> Button erscheint schneller
     if (typeof document !== "undefined" && !document.getElementById("google-gsi-script")) {
@@ -60,23 +72,6 @@ export default function GoogleLoginButton({ onSuccess, portal }: GoogleLoginButt
       loadGoogleConfig();
     }
   }, []);
-
-  useEffect(() => {
-    if (googleConfig?.enabled && googleConfig?.client_id) {
-      initGoogle();
-    }
-  }, [googleConfig]);
-
-  const loadGoogleConfig = async () => {
-    try {
-      const response = await authAPI.getGoogleConfig();
-      setGoogleConfig(response.data);
-    } catch {
-      setGoogleConfig({ enabled: false });
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const submitGoogle = async (credential: string, accepted: boolean) => {
     setProcessing(true);
@@ -112,7 +107,8 @@ export default function GoogleLoginButton({ onSuccess, portal }: GoogleLoginButt
       }
 
       if (onSuccess) onSuccess(user);
-    } catch (error: any) {
+    } catch (err) {
+      const error = err as ApiError;
       const status = error.response?.status;
       const detail = error.response?.data?.detail;
       const detailStr = typeof detail === "string" ? detail : "";
@@ -226,6 +222,12 @@ export default function GoogleLoginButton({ onSuccess, portal }: GoogleLoginButt
     script.onload = renderGoogleButton;
     document.body.appendChild(script);
   };
+
+  useEffect(() => {
+    if (googleConfig?.enabled && googleConfig?.client_id) {
+      initGoogle();
+    }
+  }, [googleConfig]);
 
   if (loading) {
     return (

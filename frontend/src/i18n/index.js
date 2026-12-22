@@ -35,6 +35,8 @@ if (!i18n.isInitialized) {
 
   // Language detection only works in the browser
   if (inBrowser) {
+    // Bewusst require: Detektor nur im Browser laden (kein window auf dem Server)
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const LanguageDetector = require('i18next-browser-languagedetector').default;
     setup.use(LanguageDetector);
   }

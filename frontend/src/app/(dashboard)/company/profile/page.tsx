@@ -72,10 +72,6 @@ export default function CompanyProfilePage() {
   const logoInputRef = useRef<HTMLInputElement>(null);
   const { register, handleSubmit, reset, formState: { errors } } = useForm<ProfileForm>();
 
-  useEffect(() => {
-    loadProfile();
-  }, []);
-
   const loadProfile = async () => {
     try {
       const response = await companyAPI.getProfile();
@@ -90,6 +86,10 @@ export default function CompanyProfilePage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadProfile();
+  }, []);
 
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

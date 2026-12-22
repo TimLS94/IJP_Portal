@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import {
   FolderOpen, Building2, Plus, Edit, Trash2, FileDown,
@@ -77,8 +78,6 @@ function DokumentenserviceInner() {
   const [loadingBetriebe, setLoadingBetriebe] = useState(true);
   const [loadingTemplates, setLoadingTemplates] = useState(true);
 
-  useEffect(() => { loadBetriebe(); loadTemplates(); }, []);
-
   const loadBetriebe = async () => {
     setLoadingBetriebe(true);
     try { const r = await ijpAPI.getBetriebe(); setBetriebe(r.data || []); }
@@ -92,6 +91,8 @@ function DokumentenserviceInner() {
     catch { toast.error("Vorlagen konnten nicht geladen werden"); }
     finally { setLoadingTemplates(false); }
   };
+
+  useEffect(() => { loadBetriebe(); loadTemplates(); }, []);
 
   const tabs = [
     { key: "vermittlung", icon: FileSignature, label: "Vermittlungsvertrag" },
@@ -477,8 +478,8 @@ function TemplateEditor({ template, onSave, onCancel }: { template: Template | n
         toast.success("Vorlage gespeichert");
       }
       onSave();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Fehler beim Speichern");
+    } catch (err) {
+      toast.error(apiErrorDetail(err, "Fehler beim Speichern"));
     } finally { setSaving(false); }
   };
 
@@ -537,7 +538,7 @@ function TemplateEditor({ template, onSave, onCancel }: { template: Template | n
           </div>
         </div>
         <p className="text-xs text-gray-400 mb-3">
-          Wähle oben eine <strong>verfügbare Variable</strong> – diese werden beim Erstellen automatisch mit Firmendaten/Datum (und bei Bewerber-Dokumenten mit Bewerberdaten) gefüllt. „Eigene" nur für selbst gepflegte Platzhalter.
+          Wähle oben eine <strong>verfügbare Variable</strong> – diese werden beim Erstellen automatisch mit Firmendaten/Datum (und bei Bewerber-Dokumenten mit Bewerberdaten) gefüllt. „Eigene&quot; nur für selbst gepflegte Platzhalter.
         </p>
         {variables.length === 0 ? (
           <p className="text-sm text-gray-400 italic">Noch keine Variablen definiert. Variablen werden im Text als {"{{"}<span className="font-mono">variable_name</span>{"}}"}  verwendet.</p>
@@ -743,7 +744,7 @@ function DokumentTab({ betriebe, templates }: { betriebe: Betrieb[]; templates: 
       <div className="card text-center py-16 text-gray-500">
         <FileText className="h-12 w-12 text-gray-300 mx-auto mb-3" />
         <p className="font-medium">Noch keine Vorlagen vorhanden.</p>
-        <p className="text-sm mt-1">Erstelle zuerst eine Vorlage im Tab "Vorlagen".</p>
+        <p className="text-sm mt-1">Erstelle zuerst eine Vorlage im Tab &quot;Vorlagen&quot;.</p>
       </div>
     );
   }
@@ -804,7 +805,7 @@ function DokumentTab({ betriebe, templates }: { betriebe: Betrieb[]; templates: 
             <label key={g} className="flex items-center gap-2 cursor-pointer">
               <input type="radio" value={g} checked={gender === g} onChange={() => setGender(g)} className="accent-primary-600" />
               <span className="text-sm">
-                {g === "female" ? <>Weiblich <span className="text-xs text-gray-400">„die Arbeitnehmerin"</span></> : <>Männlich <span className="text-xs text-gray-400">„der Arbeitnehmer"</span></>}
+                {g === "female" ? <>Weiblich <span className="text-xs text-gray-400">„die Arbeitnehmerin&quot;</span></> : <>Männlich <span className="text-xs text-gray-400">„der Arbeitnehmer&quot;</span></>}
               </span>
             </label>
           ))}
@@ -1012,7 +1013,7 @@ function ArbeitgeberFormularTab() {
           </div>
         </div>
         <p className="text-xs text-gray-400 -mt-1">
-          Beim PDF-Fragebogen werden Ort + Datum an „Ort, Datum / Place, Date" (Unterschrift des
+          Beim PDF-Fragebogen werden Ort + Datum an „Ort, Datum / Place, Date&quot; (Unterschrift des
           Arbeitnehmers, letzte Seite) eingesetzt. Der Ort ist mit dem Wohnort des Bewerbers
           vorbelegt und editierbar. In Word-Vorlagen Platzhalter{" "}
           <code>{"{{ UNTERSCHRIFT_ORT }}"}</code>, <code>{"{{ UNTERSCHRIFT_DATUM }}"}</code> bzw.{" "}

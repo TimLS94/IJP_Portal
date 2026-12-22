@@ -101,8 +101,6 @@ export default function AdminEditJobPage() {
   // Aktivierte Sprachen (steuert die Sprach-Tabs); Admin kann hier Sprachen ergänzen
   const [enabledLanguages, setEnabledLanguages] = useState<string[]>(["de"]);
 
-  useEffect(() => { loadJob(); }, [jobId]);
-
   const loadJob = async () => {
     try {
       const response = await adminAPI.getJob(parseInt(jobId));
@@ -159,6 +157,8 @@ export default function AdminEditJobPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => { loadJob(); }, [jobId]);
 
   const getContent = () => {
     if (activeLanguage === "de") return { title, description, tasks, requirements, benefits };

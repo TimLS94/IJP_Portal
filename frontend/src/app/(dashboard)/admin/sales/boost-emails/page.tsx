@@ -258,7 +258,7 @@ export default function BoostEmailsPage() {
         <h1 className="text-2xl font-bold text-gray-900">Boost-E-Mails</h1>
       </div>
       <p className="text-gray-600 mb-6">
-        Mit einem Klick geht eine „Passende Stelle für dich"-E-Mail (mit Match-Score und Link) an alle
+        Mit einem Klick geht eine „Passende Stelle für dich&quot;-E-Mail (mit Match-Score und Link) an alle
         passenden Bewerber raus – unabhängig von den Facebook-Posts.
       </p>
 
@@ -275,7 +275,7 @@ export default function BoostEmailsPage() {
             </p>
             {selectedIds.length > 0 && (
               <p className="text-sm text-orange-700 mt-1">
-                + <strong>{selectedIds.length}</strong> zusätzlich ausgewählte Stelle{selectedIds.length === 1 ? "" : "n"} (auch nicht geboostete) werden aufgenommen. Nach Änderung „Empfänger berechnen" erneut klicken.
+                + <strong>{selectedIds.length}</strong> zusätzlich ausgewählte Stelle{selectedIds.length === 1 ? "" : "n"} (auch nicht geboostete) werden aufgenommen. Nach Änderung „Empfänger berechnen&quot; erneut klicken.
               </p>
             )}
             {digest ? (
@@ -284,7 +284,7 @@ export default function BoostEmailsPage() {
                 <strong>{digest.recipients}</strong> Empfänger · ⌀ {digest.avg_jobs} Jobs/Mail
               </p>
             ) : (
-              <p className="text-xs text-gray-500 mt-2">Mail in der Profilsprache des Bewerbers (Standard Englisch). Erst „Empfänger berechnen".</p>
+              <p className="text-xs text-gray-500 mt-2">Mail in der Profilsprache des Bewerbers (Standard Englisch). Erst „Empfänger berechnen&quot;.</p>
             )}
           </div>
           <div className="flex items-center gap-2">

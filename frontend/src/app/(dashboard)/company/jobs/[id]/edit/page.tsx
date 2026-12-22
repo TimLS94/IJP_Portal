@@ -82,7 +82,7 @@ export default function EditJobPage() {
 
   const toggleLanguage = (c: string) => { if (c === "de") return; enabledLanguages.includes(c) ? (setEnabledLanguages(enabledLanguages.filter(l => l !== c)), activeLanguage === c && setActiveLanguage("de")) : setEnabledLanguages([...enabledLanguages, c]); };
   const updateTranslation = (f: keyof Translation, v: string) => setTranslations({ ...translations, [activeLanguage]: { ...translations[activeLanguage], [f]: v } });
-  const togglePositionType = (v: string) => { if (selectedPositionTypes.includes(v)) { let n = selectedPositionTypes.filter(t => t !== v); if (v === "workandholiday") n = n.filter(t => t !== "saisonjob"); setSelectedPositionTypes(n); } else { let n = [...selectedPositionTypes, v]; if (v === "workandholiday" && !n.includes("saisonjob")) n.push("saisonjob"); setSelectedPositionTypes(n); } };
+  const togglePositionType = (v: string) => { if (selectedPositionTypes.includes(v)) { let n = selectedPositionTypes.filter(t => t !== v); if (v === "workandholiday") n = n.filter(t => t !== "saisonjob"); setSelectedPositionTypes(n); } else { const n = [...selectedPositionTypes, v]; if (v === "workandholiday" && !n.includes("saisonjob")) n.push("saisonjob"); setSelectedPositionTypes(n); } };
 
   const handleStartImmediate = (checked: boolean) => { setStartImmediate(checked); if (checked) setValue("start_date", new Date().toISOString().split("T")[0]); };
 

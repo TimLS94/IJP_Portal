@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect } from "react";
 import { adminAPI, adminPartnerLinksAPI, downloadBlob } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -95,8 +96,8 @@ export default function AdminUsersPage() {
       await adminAPI.sendUserMessage(msgUser.applicant_id, { message: text, link: msgLink });
       toast.success("Nachricht gesendet (Benachrichtigung + E-Mail)");
       setMsgUser(null);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Senden fehlgeschlagen");
+    } catch (err) {
+      toast.error(apiErrorDetail(err, "Senden fehlgeschlagen"));
     } finally {
       setSendingMsg(false);
     }
@@ -105,10 +106,6 @@ export default function AdminUsersPage() {
   // Partner-Quellen zum Auswählen/Speichern direkt in der Nutzerliste
   const [partnerLinks, setPartnerLinks] = useState<{ name: string; partner_source: string }[]>([]);
   const [savingSourceId, setSavingSourceId] = useState<number | null>(null);
-
-  useEffect(() => {
-    loadUsers();
-  }, [roleFilter, portalFilter, page, sortBy, sortDir]);
 
   useEffect(() => {
     adminPartnerLinksAPI.list()
@@ -194,6 +191,10 @@ export default function AdminUsersPage() {
     }
   };
 
+  useEffect(() => {
+    loadUsers();
+  }, [roleFilter, portalFilter, page, sortBy, sortDir]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPage(0);
@@ -209,7 +210,7 @@ export default function AdminUsersPage() {
     }
   };
 
-  const SortIcon = ({ column }: { column: string }) => {
+  const sortIcon = (column: string) => {
     if (sortBy !== column) return <ArrowUpDown className="h-3 w-3 text-gray-400" />;
     return sortDir === "asc" 
       ? <ArrowUp className="h-3 w-3 text-primary-600" />
@@ -223,7 +224,7 @@ export default function AdminUsersPage() {
       loadUsers();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Aktualisieren");
+      toast.error(apiErrorDetail(err, "Fehler beim Aktualisieren"));
     }
   };
 
@@ -234,7 +235,7 @@ export default function AdminUsersPage() {
       loadUsers();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Aktualisieren");
+      toast.error(apiErrorDetail(err, "Fehler beim Aktualisieren"));
     }
   };
 
@@ -246,7 +247,7 @@ export default function AdminUsersPage() {
       loadUsers();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Zurücksetzen");
+      toast.error(apiErrorDetail(err, "Fehler beim Zurücksetzen"));
     }
   };
 
@@ -275,7 +276,7 @@ export default function AdminUsersPage() {
       loadUsers();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Erstellen");
+      toast.error(apiErrorDetail(err, "Fehler beim Erstellen"));
     } finally {
       setCreating(false);
     }
@@ -292,7 +293,7 @@ export default function AdminUsersPage() {
       loadUsers();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Löschen");
+      toast.error(apiErrorDetail(err, "Fehler beim Löschen"));
     }
   };
 
@@ -339,7 +340,7 @@ export default function AdminUsersPage() {
       toast.success("Datenexport heruntergeladen");
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Exportieren");
+      toast.error(apiErrorDetail(err, "Fehler beim Exportieren"));
     } finally {
       setExportLoading(false);
     }
@@ -357,7 +358,7 @@ export default function AdminUsersPage() {
       setGdprDocuments(docs => docs.filter(d => d.id !== documentId));
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Löschen");
+      toast.error(apiErrorDetail(err, "Fehler beim Löschen"));
     }
   };
 
@@ -380,7 +381,7 @@ export default function AdminUsersPage() {
       loadUsers();
     } catch (error: unknown) {
       const err = error as { response?: { data?: { detail?: string } } };
-      toast.error(err.response?.data?.detail || "Fehler beim Löschen");
+      toast.error(apiErrorDetail(err, "Fehler beim Löschen"));
     } finally {
       setDeleteLoading(false);
     }
@@ -479,32 +480,32 @@ export default function AdminUsersPage() {
                   <tr>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
                       <button onClick={() => handleSort("name")} className="flex items-center gap-1 hover:text-primary-600">
-                        Benutzer <SortIcon column="name" />
+                        Benutzer {sortIcon("name")}
                       </button>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
                       <button onClick={() => handleSort("email")} className="flex items-center gap-1 hover:text-primary-600">
-                        E-Mail <SortIcon column="email" />
+                        E-Mail {sortIcon("email")}
                       </button>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
                       <button onClick={() => handleSort("role")} className="flex items-center gap-1 hover:text-primary-600">
-                        Rolle <SortIcon column="role" />
+                        Rolle {sortIcon("role")}
                       </button>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
                       <button onClick={() => handleSort("created_at")} className="flex items-center gap-1 hover:text-primary-600">
-                        Registriert <SortIcon column="created_at" />
+                        Registriert {sortIcon("created_at")}
                       </button>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
                       <button onClick={() => handleSort("last_login_at")} className="flex items-center gap-1 hover:text-primary-600">
-                        Letzter Login <SortIcon column="last_login_at" />
+                        Letzter Login {sortIcon("last_login_at")}
                       </button>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
                       <button onClick={() => handleSort("is_active")} className="flex items-center gap-1 hover:text-primary-600">
-                        Status <SortIcon column="is_active" />
+                        Status {sortIcon("is_active")}
                       </button>
                     </th>
                     <th className="px-4 py-3 text-right text-sm font-semibold text-gray-900">Aktionen</th>

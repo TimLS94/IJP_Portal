@@ -774,11 +774,11 @@ Mit freundlichen Grüßen`);
                   className="px-4 py-2 bg-gray-800 text-white rounded-lg hover:bg-gray-900 disabled:opacity-50 text-sm flex items-center gap-2"
                 >
                   {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                  Als „kontaktiert" importieren
+                  Als „kontaktiert&quot; importieren
                 </button>
               </div>
               <p className="text-xs text-gray-500 mt-2">
-                Trägt die Adressen mit dem angegebenen Absender als „bereits kontaktiert" ein, damit der Dubletten-Check sie erkennt. Bereits vorhandene werden übersprungen.
+                Trägt die Adressen mit dem angegebenen Absender als „bereits kontaktiert&quot; ein, damit der Dubletten-Check sie erkennt. Bereits vorhandene werden übersprungen.
               </p>
             </div>
           </div>

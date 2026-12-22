@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -65,11 +66,6 @@ export default function ApplicantSettingsPage() {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
 
-  useEffect(() => {
-    loadAccountInfo();
-    loadEmailPreferences();
-  }, []);
-
   const loadAccountInfo = async () => {
     try {
       const response = await accountAPI.getAccountInfo();
@@ -89,6 +85,11 @@ export default function ApplicantSettingsPage() {
       console.error('Fehler beim Laden der E-Mail-Einstellungen:', error);
     }
   };
+
+  useEffect(() => {
+    loadAccountInfo();
+    loadEmailPreferences();
+  }, []);
 
   const handleEmailPreferenceChange = async (key: string, value: boolean) => {
     const newPrefs = { ...emailPreferences, [key]: value };
@@ -121,8 +122,8 @@ export default function ApplicantSettingsPage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t('settings.passwordChangeError'));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t('settings.passwordChangeError')));
     } finally {
       setChangingPassword(false);
     }
@@ -141,8 +142,8 @@ export default function ApplicantSettingsPage() {
       toast.success(t('settings.accountDeleting'));
       logout();
       router.push('/');
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t('settings.deleteError'));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t('settings.deleteError')));
     } finally {
       setDeletingAccount(false);
     }

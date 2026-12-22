@@ -39,10 +39,6 @@ export default function FacebookPostsPage() {
   const [saving, setSaving] = useState(false);
   const [expandedPost, setExpandedPost] = useState<number | null>(null);
 
-  useEffect(() => {
-    loadPosts();
-  }, [showFavoritesOnly]);
-
   const loadPosts = async () => {
     setLoading(true);
     try {
@@ -55,6 +51,10 @@ export default function FacebookPostsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadPosts();
+  }, [showFavoritesOnly]);
 
   const handleSavePost = async () => {
     if (!newPost.content) {

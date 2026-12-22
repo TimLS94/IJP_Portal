@@ -36,3 +36,16 @@ export function getErrorMessage(error: unknown, fallback = "Etwas ist schiefgela
   if (typeof anyErr?.message === "string" && anyErr.message.trim()) return anyErr.message.trim();
   return fallback;
 }
+
+// Form eines Axios-Fehlers, soweit wir ihn auswerten (für catch-Blöcke statt `any`).
+export type ApiError = {
+  response?: { status?: number; data?: { detail?: unknown; message?: unknown } };
+  message?: string;
+};
+
+// Wie bisher `error.response?.data?.detail || fallback`, aber sicher für
+// 422-Arrays (sonst React Error #31). Zeigt KEINE technische Axios-Meldung,
+// sondern dann den Fallback-Text.
+export function apiErrorDetail(error: unknown, fallback: string): string {
+  return normalizeDetail((error as ApiError)?.response?.data?.detail) ?? fallback;
+}

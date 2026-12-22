@@ -127,11 +127,6 @@ export default function AdminPartnerLinksPage() {
     notification_emails: "",
   });
 
-  useEffect(() => {
-    loadLinks();
-    loadInviteSources();
-  }, []);
-
   const loadInviteSources = async () => {
     try {
       const res = await adminAPI.listApplicantInvites();
@@ -151,6 +146,11 @@ export default function AdminPartnerLinksPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadLinks();
+    loadInviteSources();
+  }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

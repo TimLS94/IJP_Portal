@@ -47,10 +47,6 @@ export default function FacebookGroupsPage() {
   const [saving, setSaving] = useState(false);
   const [newCluster, setNewCluster] = useState("");
 
-  useEffect(() => {
-    loadData();
-  }, [selectedCluster]);
-
   const loadData = async () => {
     setLoading(true);
     try {
@@ -67,6 +63,10 @@ export default function FacebookGroupsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData();
+  }, [selectedCluster]);
 
   const handleSaveGroup = async () => {
     if (!newGroup.name || !newGroup.url) {

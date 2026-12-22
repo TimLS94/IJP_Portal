@@ -22,10 +22,6 @@ export default function ScoreFilterSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [isPremium, setIsPremium] = useState(true);
 
-  useEffect(() => {
-    loadSettings();
-  }, []);
-
   const loadSettings = async () => {
     try {
       const [scoreRes, profileRes] = await Promise.all([
@@ -40,6 +36,10 @@ export default function ScoreFilterSettingsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);

@@ -140,15 +140,6 @@ export default function AdminApplicationsPage() {
   const [newStatus, setNewStatus] = useState("");
   const [adminNotes, setAdminNotes] = useState("");
 
-  useEffect(() => {
-    loadStatusOptions();
-    loadInviteSources();
-  }, []);
-
-  useEffect(() => {
-    loadApplications();
-  }, [statusFilter, positionTypeFilter, inviteSourceFilter, page, limit]);
-
   const loadInviteSources = async () => {
     try {
       const response = await adminAPI.getInviteSources();
@@ -166,6 +157,11 @@ export default function AdminApplicationsPage() {
       console.error("Fehler beim Laden der Status-Optionen");
     }
   };
+
+  useEffect(() => {
+    loadStatusOptions();
+    loadInviteSources();
+  }, []);
 
   const loadApplications = async () => {
     setLoading(true);
@@ -187,6 +183,10 @@ export default function AdminApplicationsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadApplications();
+  }, [statusFilter, positionTypeFilter, inviteSourceFilter, page, limit]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -349,7 +349,7 @@ export default function AdminApplicationsPage() {
     return 0;
   });
 
-  const SortIcon = ({ field }: { field: string }) => {
+  const sortIcon = (field: string) => {
     if (sortBy !== field) return <ChevronDown className="h-4 w-4 text-gray-300" />;
     return sortOrder === "asc" 
       ? <ChevronDown className="h-4 w-4 text-primary-600 rotate-180" />
@@ -520,7 +520,7 @@ export default function AdminApplicationsPage() {
                       onClick={() => handleSort("applicant_name")}
                     >
                       <span className="flex items-center gap-1">
-                        Bewerber <SortIcon field="applicant_name" />
+                        Bewerber {sortIcon("applicant_name")}
                       </span>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Kontakt</th>
@@ -530,7 +530,7 @@ export default function AdminApplicationsPage() {
                       onClick={() => handleSort("job_title")}
                     >
                       <span className="flex items-center gap-1">
-                        Stelle <SortIcon field="job_title" />
+                        Stelle {sortIcon("job_title")}
                       </span>
                     </th>
                     <th 
@@ -538,7 +538,7 @@ export default function AdminApplicationsPage() {
                       onClick={() => handleSort("status")}
                     >
                       <span className="flex items-center gap-1">
-                        Status <SortIcon field="status" />
+                        Status {sortIcon("status")}
                       </span>
                     </th>
                     <th 
@@ -546,7 +546,7 @@ export default function AdminApplicationsPage() {
                       onClick={() => handleSort("applied_at")}
                     >
                       <span className="flex items-center gap-1">
-                        Eingereicht <SortIcon field="applied_at" />
+                        Eingereicht {sortIcon("applied_at")}
                       </span>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Dok.</th>

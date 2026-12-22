@@ -16,10 +16,6 @@ export default function AdminSalesPage() {
   const [stats, setStats] = useState<FacebookStats | null>(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadStats();
-  }, []);
-
   const loadStats = async () => {
     try {
       const response = await adminAPI.getFacebookStats();
@@ -30,6 +26,10 @@ export default function AdminSalesPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadStats();
+  }, []);
 
   return (
     <div className="container mx-auto px-4 py-6 max-w-4xl">

@@ -93,11 +93,6 @@ export default function ApplicantApplicationsPage() {
   const [cancelReason, setCancelReason] = useState("");
   const [confirmMessages, setConfirmMessages] = useState<Record<number, string>>({});
 
-  useEffect(() => {
-    loadApplications();
-    loadMyDocuments();
-  }, []);
-
   const loadApplications = async () => {
     try {
       const response = await applicationsAPI.getMyApplications();
@@ -194,6 +189,11 @@ export default function ApplicantApplicationsPage() {
       console.error("Fehler beim Laden der Dokumente");
     }
   };
+
+  useEffect(() => {
+    loadApplications();
+    loadMyDocuments();
+  }, []);
 
   const loadSharedDocuments = async (appId: number) => {
     try {
@@ -679,7 +679,7 @@ export default function ApplicantApplicationsPage() {
                   <p className="text-sm text-gray-700">
                     <strong className="text-blue-800">{currentApp.company_name}</strong> {t("applicantApplications.getsAccessTo")}
                   </p>
-                  <p className="text-sm font-medium text-gray-900 mt-1">"{currentApp.job_title}"</p>
+                  <p className="text-sm font-medium text-gray-900 mt-1">&quot;{currentApp.job_title}&quot;</p>
                 </div>
               )}
               

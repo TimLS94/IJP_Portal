@@ -62,10 +62,6 @@ export default function CompanyCalendarPage() {
   const [applicantDetails, setApplicantDetails] = useState<ApplicantDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
-  useEffect(() => {
-    loadCalendar();
-  }, []);
-
   const loadCalendar = async () => {
     try {
       const response = await interviewsAPI.getCompanyCalendar();
@@ -76,6 +72,10 @@ export default function CompanyCalendarPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadCalendar();
+  }, []);
 
   const downloadICS = async (interviewId: number, applicantName: string) => {
     try {

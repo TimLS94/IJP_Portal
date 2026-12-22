@@ -119,8 +119,6 @@ export default function CompanyJobsPage() {
     window.addEventListener("resize", checkMobile);
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
-
-  useEffect(() => { loadAll(); }, []);
   useEffect(() => { jobsAPI.getPromotionStatus().then(r => setPromo(r.data)).catch(() => {}); }, []);
 
   // Rückkehr von Stripe-Checkout (Einmalzahlung Boost/Hervorheben)
@@ -169,10 +167,13 @@ export default function CompanyJobsPage() {
     }
   };
 
+  // Referenzzeitpunkt einmal pro Seitenaufruf (render muss rein bleiben)
+  const [now] = useState(() => Date.now());
+
   // Booster gilt 7 Tage als "aktiv laufend"
   const isBoostActive = (job: Job) => {
     if (!job.last_boosted_at) return false;
-    const diff = Date.now() - new Date(job.last_boosted_at).getTime();
+    const diff = now - new Date(job.last_boosted_at).getTime();
     return diff < 7 * 24 * 60 * 60 * 1000;
   };
 
@@ -205,6 +206,8 @@ export default function CompanyJobsPage() {
     }
     finally { setLoading(false); }
   };
+
+  useEffect(() => { loadAll(); }, []);
 
   const formatDate = (d: string) => d ? new Date(d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "-";
 
@@ -261,9 +264,9 @@ export default function CompanyJobsPage() {
     try { await jobsAPI.deleteTemplate(id); toast.success(t('common.deleted')); loadAll(); } catch { toast.error(t('common.error')); }
   };
 
-  const useTemplate = (template: Template) => {
+  const applyTemplate = (template: Template) => {
     sessionStorage.setItem("jobTemplate", JSON.stringify(template));
-    window.location.href = "/company/jobs/new?fromTemplate=true";
+    window.location.assign("/company/jobs/new?fromTemplate=true");
   };
 
   const [busyJobId, setBusyJobId] = useState<number | null>(null);
@@ -282,7 +285,7 @@ export default function CompanyJobsPage() {
         title: `${full.title} (Kopie)`,
         __copy: true,
       }));
-      window.location.href = "/company/jobs/new?fromTemplate=true";
+      window.location.assign("/company/jobs/new?fromTemplate=true");
     } catch {
       toast.error(t('common.error'));
       setBusyJobId(null);
@@ -326,7 +329,7 @@ export default function CompanyJobsPage() {
   const getDaysUntilDeletion = (archivedAt: string) => {
     if (!archivedAt) return null;
     const deleteDate = new Date(new Date(archivedAt).getTime() + archiveDeletionDays * 24 * 60 * 60 * 1000);
-    return Math.max(0, Math.ceil((deleteDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+    return Math.max(0, Math.ceil((deleteDate.getTime() - now) / (1000 * 60 * 60 * 24)));
   };
   
   const openJobDetails = useCallback(async (job: Job) => {
@@ -590,7 +593,7 @@ export default function CompanyJobsPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => useTemplate(template)} className="btn-primary text-sm flex items-center gap-1"><Copy className="h-4 w-4" />Verwenden</button>
+                  <button onClick={() => applyTemplate(template)} className="btn-primary text-sm flex items-center gap-1"><Copy className="h-4 w-4" />Verwenden</button>
                   <button onClick={() => deleteTemplate(template.id)} className="btn-danger text-sm flex items-center gap-1"><Trash2 className="h-4 w-4" /></button>
                 </div>
               </div>

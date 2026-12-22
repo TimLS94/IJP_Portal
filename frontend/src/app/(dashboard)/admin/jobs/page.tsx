@@ -82,10 +82,6 @@ export default function AdminJobsPage() {
   const [sourceLang, setSourceLang] = useState<string>("de");
   const [translating, setTranslating] = useState(false);
 
-  useEffect(() => {
-    loadJobs();
-  }, [activeFilter, typeFilter, page]);
-
   const loadJobs = async () => {
     setLoading(true);
     try {
@@ -114,6 +110,10 @@ export default function AdminJobsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadJobs();
+  }, [activeFilter, typeFilter, page]);
 
   const handleDelete = async (id: number, title: string) => {
     if (!confirm(`Möchten Sie die Stelle "${title}" wirklich löschen? Alle zugehörigen Bewerbungen werden ebenfalls gelöscht.`)) {

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ApiError } from "@/lib/errors";
 import { useState, useEffect, useCallback } from "react";
 import { 
   GraduationCap, Search, CheckCircle, XCircle, Clock, AlertCircle, HelpCircle, 
@@ -95,14 +96,6 @@ export default function AnabinVerificationPage() {
     anabin_notes: "",
   });
 
-  useEffect(() => {
-    loadStudents();
-    loadDatabaseInfo();
-    // Laufenden Scrape erkennen, auch wenn der Nutzer den Scraper nicht geöffnet hat
-    // (sonst bleibt ein Hintergrund-Scrape ohne sichtbaren Abbrechen-Button).
-    loadScrapeStatus();
-  }, []);
-
   const loadStudents = async () => {
     try {
       const response = await adminAPI.getAnabinStudents();
@@ -133,6 +126,14 @@ export default function AnabinVerificationPage() {
       console.error("Fehler beim Laden des Scrape-Status:", error);
       return null;
     }
+  }, []);
+
+  useEffect(() => {
+    loadStudents();
+    loadDatabaseInfo();
+    // Laufenden Scrape erkennen, auch wenn der Nutzer den Scraper nicht geöffnet hat
+    // (sonst bleibt ein Hintergrund-Scrape ohne sichtbaren Abbrechen-Button).
+    loadScrapeStatus();
   }, []);
 
   // Polling für Scrape-Status wenn aktiv
@@ -252,8 +253,8 @@ export default function AnabinVerificationPage() {
           anabin_verified: match.match_score >= 85 ? "verified" : match.match_score >= 60 ? "uncertain" : "not_found",
         }));
       }
-    } catch (error: any) {
-      const statusCode = error.response?.status;
+    } catch (error) {
+      const statusCode = (error as ApiError).response?.status;
       if (statusCode === 404) {
         toast.error("📚 Keine passende Universität gefunden", { duration: 5000 });
       } else {

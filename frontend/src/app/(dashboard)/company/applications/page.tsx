@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { applicationsAPI, interviewAPI, companyAPI } from "@/lib/api";
@@ -157,6 +158,27 @@ export default function CompanyApplicationsPage() {
   const [editLinkValue, setEditLinkValue] = useState("");
   const [savingLink, setSavingLink] = useState(false);
 
+  const loadInterviews = async (appId: number) => {
+    try {
+      const response = await interviewAPI.getForApplication(appId);
+      setInterviews(response.data || []);
+    } catch (error) {
+      console.error("Fehler beim Laden der Interviews");
+    }
+  };
+
+  const loadCompanyNotes = async (appId: number) => {
+    setNotesLoading(true);
+    try {
+      const response = await applicationsAPI.getCompanyNotes(appId);
+      setCompanyNotes(response.data.notes || "");
+    } catch (error) {
+      console.error("Fehler beim Laden der Notizen");
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
   const saveInterviewLink = async (interview: any, appId: number) => {
     setSavingLink(true);
     try {
@@ -171,10 +193,6 @@ export default function CompanyApplicationsPage() {
       setSavingLink(false);
     }
   };
-
-  useEffect(() => {
-    loadApplications();
-  }, []);
 
   useEffect(() => {
     companyAPI.getProfile().then(r => setIsPremium(!!r.data?.is_premium)).catch(() => {});
@@ -193,15 +211,6 @@ export default function CompanyApplicationsPage() {
   }, []);
 
   const deepLinkApplied = useRef(false);
-
-  // Deep-Link aus der E-Mail (?application=<id>) → direkt das Bewerber-Detail öffnen
-  useEffect(() => {
-    const appId = new URLSearchParams(window.location.search).get("application");
-    if (appId && !Number.isNaN(Number(appId))) {
-      openDetails(Number(appId));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Sobald die Bewerbungen geladen sind: Suchfeld mit dem Deep-Link-Bewerber
   // vorbefüllen, damit die Liste nur diesen Kandidaten zeigt (einmalig).
@@ -234,6 +243,10 @@ export default function CompanyApplicationsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadApplications();
+  }, []);
 
   // Alle einzigartigen Jobs für Filter
   const uniqueJobs = useMemo(() => {
@@ -329,7 +342,7 @@ export default function CompanyApplicationsPage() {
     }
   };
 
-  const SortIcon = ({ column }: { column: string }) => {
+  const sortIcon = (column: string) => {
     if (sortBy !== column) return <ArrowUpDown className="h-4 w-4 text-gray-400" />;
     return sortOrder === "asc" 
       ? <ChevronUp className="h-4 w-4 text-primary-600" />
@@ -367,6 +380,15 @@ export default function CompanyApplicationsPage() {
       setPendingStatus(app.status);
     }
   };
+
+  // Deep-Link aus der E-Mail (?application=<id>) → direkt das Bewerber-Detail öffnen
+  useEffect(() => {
+    const appId = new URLSearchParams(window.location.search).get("application");
+    if (appId && !Number.isNaN(Number(appId))) {
+      openDetails(Number(appId));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   
   const loadMatchDetails = async (appId: number) => {
     if (!isPremium) return;
@@ -393,15 +415,6 @@ export default function CompanyApplicationsPage() {
     setCompanyNotes("");
     setPendingInterview(null);
     setInterviews([]);
-  };
-
-  const loadInterviews = async (appId: number) => {
-    try {
-      const response = await interviewAPI.getForApplication(appId);
-      setInterviews(response.data || []);
-    } catch (error) {
-      console.error("Fehler beim Laden der Interviews");
-    }
   };
 
   const openInterviewModal = () => {
@@ -473,18 +486,6 @@ export default function CompanyApplicationsPage() {
       toast.success(t("company.calendarDownloaded"));
     } catch (error) {
       toast.error(t("common.error"));
-    }
-  };
-
-  const loadCompanyNotes = async (appId: number) => {
-    setNotesLoading(true);
-    try {
-      const response = await applicationsAPI.getCompanyNotes(appId);
-      setCompanyNotes(response.data.notes || "");
-    } catch (error) {
-      console.error("Fehler beim Laden der Notizen");
-    } finally {
-      setNotesLoading(false);
     }
   };
 
@@ -573,9 +574,9 @@ export default function CompanyApplicationsPage() {
       setCompanyNotes("");
       setPendingInterview(null);
       setInterviews([]);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Fehler:", error);
-      toast.error(error.response?.data?.detail || t("common.error"));
+      toast.error(apiErrorDetail(error, t("common.error")));
     } finally {
       setSavingStatus(false);
     }
@@ -624,8 +625,8 @@ export default function CompanyApplicationsPage() {
       setShowDocRequestModal(false);
       loadApplicantDetails(selectedAppId!);
       loadApplications();
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t("common.error"));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t("common.error")));
     } finally {
       setSubmittingDocRequest(false);
     }
@@ -833,7 +834,7 @@ export default function CompanyApplicationsPage() {
             <span className="text-sm text-gray-500">{t('common.filter')}:</span>
             {searchTerm && (
               <span className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 rounded-lg text-sm">
-                {t('common.search')}: "{searchTerm}"
+                {t('common.search')}: &quot;{searchTerm}&quot;
                 <button onClick={() => setSearchTerm("")} className="hover:text-red-600">
                   <X className="h-3 w-3" />
                 </button>
@@ -900,7 +901,7 @@ export default function CompanyApplicationsPage() {
                       onClick={() => handleSort("applicant_name")}
                       className="flex items-center gap-1 hover:text-primary-600"
                     >
-                      {t('common.applicant')} <SortIcon column="applicant_name" />
+                      {t('common.applicant')} {sortIcon("applicant_name")}
                     </button>
                   </th>
                   <th className="text-left px-3 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider">
@@ -908,7 +909,7 @@ export default function CompanyApplicationsPage() {
                       onClick={() => handleSort("job_title")}
                       className="flex items-center gap-1 hover:text-primary-600"
                     >
-                      {t('common.job')} <SortIcon column="job_title" />
+                      {t('common.job')} {sortIcon("job_title")}
                     </button>
                   </th>
                   <th className="text-left px-3 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">
@@ -917,7 +918,7 @@ export default function CompanyApplicationsPage() {
                         onClick={() => handleSort("match_score")}
                         className="flex items-center gap-1 hover:text-primary-600"
                       >
-                        Score <SortIcon column="match_score" />
+                        Score {sortIcon("match_score")}
                       </button>
                     ) : (
                       <span className="flex items-center gap-1" title="Nach Score sortieren – verfügbar mit Premium">
@@ -930,7 +931,7 @@ export default function CompanyApplicationsPage() {
                       onClick={() => handleSort("applied_at")}
                       className="flex items-center gap-1 hover:text-primary-600"
                     >
-                      {t('common.date')} <SortIcon column="applied_at" />
+                      {t('common.date')} {sortIcon("applied_at")}
                     </button>
                   </th>
                   <th className="text-left px-3 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider">
@@ -938,7 +939,7 @@ export default function CompanyApplicationsPage() {
                       onClick={() => handleSort("status")}
                       className="flex items-center gap-1 hover:text-primary-600"
                     >
-                      Status <SortIcon column="status" />
+                      Status {sortIcon("status")}
                     </button>
                   </th>
                   <th className="text-center px-3 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Gespräch</th>

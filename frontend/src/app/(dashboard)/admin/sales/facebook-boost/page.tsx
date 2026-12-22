@@ -27,10 +27,6 @@ export default function FacebookBoostPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState<number | null>(null);
 
-  useEffect(() => {
-    load();
-  }, []);
-
   const load = async () => {
     setLoading(true);
     try {
@@ -42,6 +38,10 @@ export default function FacebookBoostPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    load();
+  }, []);
 
   const generate = async (jobId: number) => {
     setGenerating(jobId);
@@ -149,7 +149,7 @@ export default function FacebookBoostPage() {
                 </div>
               ) : (
                 <p className="text-sm text-gray-500">
-                  Noch kein Post generiert. Klick auf „Post generieren", um DE/ES-Texte zu erstellen.
+                  Noch kein Post generiert. Klick auf „Post generieren&quot;, um DE/ES-Texte zu erstellen.
                 </p>
               )}
             </div>

@@ -25,7 +25,7 @@ export default function ForgotPasswordPage() {
     try {
       await accountAPI.forgotPassword(data.email);
       setIsSubmitted(true);
-    } catch (error: any) {
+    } catch (error) {
       toast.error(getErrorMessage(error, t('forgotPassword.sendError')));
     } finally {
       setIsLoading(false);

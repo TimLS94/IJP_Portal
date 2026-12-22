@@ -49,8 +49,6 @@ export default function CompanySettingsPage() {
   const emailForm = useForm<{ newEmail: string; password: string }>();
   const deleteForm = useForm<{ password: string; confirmation: string }>();
 
-  useEffect(() => { loadData(); }, []);
-
   const loadData = async () => {
     try {
       const [accountRes, notifRes, reportRes, ijpRes] = await Promise.all([
@@ -66,6 +64,8 @@ export default function CompanySettingsPage() {
     } catch { toast.error("Fehler beim Laden"); }
     finally { setLoading(false); }
   };
+
+  useEffect(() => { loadData(); }, []);
 
   const handleNotifChange = async (key: keyof NotificationSettings, value: boolean) => {
     const newNotif = { ...notifications, [key]: value };

@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useCallback } from "react";
 import { insuranceAPI, adminAPI } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -107,8 +108,8 @@ export default function AdminInsurancePage() {
         prev.map((s) => (s.id === row.id ? { ...s, document_provided: true, status: "done" } : s))
       );
       loadMetrics();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Upload fehlgeschlagen");
+    } catch (err) {
+      toast.error(apiErrorDetail(err, "Upload fehlgeschlagen"));
     } finally {
       setUploadingId(null);
     }
@@ -220,7 +221,7 @@ export default function AdminInsurancePage() {
     }
   };
 
-  const LinkEditor = ({
+  const renderLinkEditor = ({
     links,
     setLinks,
     label,
@@ -476,7 +477,7 @@ export default function AdminInsurancePage() {
                 </div>
                 <div className="rounded-xl bg-white border border-gray-200 p-5">
                   <p className="text-sm text-gray-500 flex items-center gap-1.5">
-                    <MousePointerClick className="h-4 w-4" /> „Zur Anmeldung" geklickt
+                    <MousePointerClick className="h-4 w-4" /> „Zur Anmeldung&quot; geklickt
                   </p>
                   <p className="text-3xl font-bold text-gray-900">{metrics.insurance.signup_clicks}</p>
                 </div>
@@ -496,7 +497,7 @@ export default function AdminInsurancePage() {
             </div>
 
             <div>
-              <h2 className="font-semibold text-gray-900 mb-3">Seitenaufrufe „Für Arbeitnehmer"</h2>
+              <h2 className="font-semibold text-gray-900 mb-3">Seitenaufrufe „Für Arbeitnehmer&quot;</h2>
               <div className="rounded-xl bg-white border border-gray-200 divide-y divide-gray-100">
                 {Object.entries(metrics.page_views).map(([k, v]) => (
                   <div key={k} className="flex items-center justify-between px-5 py-3">
@@ -523,7 +524,7 @@ export default function AdminInsurancePage() {
             <h2 className="font-semibold text-gray-900">BARMER-Anmeldung</h2>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                BARMER-Anmelde-Link (Weiterleitung nach Klick auf „Anmelden")
+                BARMER-Anmelde-Link (Weiterleitung nach Klick auf „Anmelden&quot;)
               </label>
               <input
                 value={cfg.barmer_signup_url}
@@ -532,7 +533,7 @@ export default function AdminInsurancePage() {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
               />
               <p className="text-xs text-gray-400 mt-1">
-                Solange leer, ist die Anmeldung für Nutzer deaktiviert (Hinweis „bald verfügbar").
+                Solange leer, ist die Anmeldung für Nutzer deaktiviert (Hinweis „bald verfügbar&quot;).
               </p>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
@@ -558,7 +559,7 @@ export default function AdminInsurancePage() {
             <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-lg p-3">
               Logo-Hinweis: Das offizielle BARMER-Logo liegt unter{" "}
               <code>frontend/public/partners/barmer-logo.png</code>. Laut Vertrag erst nach
-              Genehmigung durch BARMER öffentlich verwenden. Fehlt die Datei, wird „BARMER" als Schriftzug angezeigt.
+              Genehmigung durch BARMER öffentlich verwenden. Fehlt die Datei, wird „BARMER&quot; als Schriftzug angezeigt.
             </p>
           </div>
 
@@ -567,7 +568,7 @@ export default function AdminInsurancePage() {
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Tag „Für Arbeitnehmer"
+                  Tag „Für Arbeitnehmer&quot;
                 </label>
                 <input
                   value={cfg.arbeitnehmer_hub_tag}
@@ -577,7 +578,7 @@ export default function AdminInsurancePage() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Tag „Krankenkasse"
+                  Tag „Krankenkasse&quot;
                 </label>
                 <input
                   value={cfg.krankenkasse_tag}
@@ -593,8 +594,8 @@ export default function AdminInsurancePage() {
 
           <div className="rounded-xl bg-white border border-gray-200 p-6 space-y-6">
             <h2 className="font-semibold text-gray-900">Zusätzliche manuelle Links</h2>
-            <LinkEditor links={hubLinks} setLinks={setHubLinks} label={'Seite „Für Arbeitnehmer“'} />
-            <LinkEditor links={kkLinks} setLinks={setKkLinks} label={'Seite „Krankenkasse“'} />
+            {renderLinkEditor({ links: hubLinks, setLinks: setHubLinks, label: 'Seite „Für Arbeitnehmer“' })}
+            {renderLinkEditor({ links: kkLinks, setLinks: setKkLinks, label: 'Seite „Krankenkasse“' })}
           </div>
 
           <button

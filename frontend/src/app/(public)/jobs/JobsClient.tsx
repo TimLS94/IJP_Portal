@@ -192,23 +192,6 @@ export default function JobsClient({
   const [likedJobs, setLikedJobs] = useState<Set<number>>(new Set());
   const [likingJob, setLikingJob] = useState<number | null>(null);
 
-  useEffect(() => {
-    loadJobs();
-  }, [positionType, location, country, germanLevel, accommodationOnly]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      loadJobs();
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  useEffect(() => {
-    if (isApplicant) {
-      loadLikedJobs();
-    }
-  }, [isApplicant]);
-
   const loadLikedJobs = async () => {
     try {
       const response = await jobsAPI.getLikedJobs();
@@ -218,6 +201,12 @@ export default function JobsClient({
       // Ignorieren
     }
   };
+
+  useEffect(() => {
+    if (isApplicant) {
+      loadLikedJobs();
+    }
+  }, [isApplicant]);
 
   const handleLike = async (e: React.MouseEvent, jobId: number) => {
     e.preventDefault();
@@ -282,6 +271,17 @@ export default function JobsClient({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadJobs();
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    loadJobs();
+  }, [positionType, location, country, germanLevel, accommodationOnly]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

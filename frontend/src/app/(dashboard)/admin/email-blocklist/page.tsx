@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useCallback } from "react";
 import { adminAPI } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -43,8 +44,8 @@ export default function EmailBlocklistPage() {
       toast.success(r.data?.already ? "Adresse war bereits gesperrt" : "Adresse gesperrt – es gehen keine E-Mails mehr raus");
       setEmail(""); setReason("");
       await load();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Konnte nicht sperren");
+    } catch (err) {
+      toast.error(apiErrorDetail(err, "Konnte nicht sperren"));
     } finally {
       setBusy(false);
     }

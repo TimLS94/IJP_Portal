@@ -16,8 +16,6 @@ export default function RejectionSettingsPage() {
   const [defaults, setDefaults] = useState({ subject: "", text: "" });
   const [placeholders, setPlaceholders] = useState<Placeholder[]>([]);
 
-  useEffect(() => { loadSettings(); }, []);
-
   const loadSettings = async () => {
     try {
       const response = await companyAPI.getRejectionSettings();
@@ -27,6 +25,8 @@ export default function RejectionSettingsPage() {
     } catch { /* fallback */ }
     finally { setLoading(false); }
   };
+
+  useEffect(() => { loadSettings(); }, []);
 
   const handleSave = async () => {
     setSaving(true);

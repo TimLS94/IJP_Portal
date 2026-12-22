@@ -19,10 +19,6 @@ export default function AdminCompanyRequestsPage() {
   const [requests, setRequests] = useState<CompanyRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadRequests();
-  }, []);
-
   const loadRequests = async () => {
     try {
       const response = await companyRequestsAPI.adminGetAll({});
@@ -33,6 +29,10 @@ export default function AdminCompanyRequestsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadRequests();
+  }, []);
 
   const handleApprove = async (id: number) => {
     try {

@@ -352,7 +352,7 @@ export default function BetriebPortalPage() {
       return r !== 0 ? r : (a.name || "").localeCompare(b.name || "");
     });
 
-  const Th = ({ k, label, className = "" }: { k: SortKey; label: string; className?: string }) => (
+  const renderTh = ({ k, label, className = "" }: { k: SortKey; label: string; className?: string }) => (
     <th className={`px-3 py-2.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wide whitespace-nowrap ${className}`}>
       <button onClick={() => toggleSort(k)} className="inline-flex items-center gap-1 hover:text-primary-700">
         {label}
@@ -429,14 +429,14 @@ export default function BetriebPortalPage() {
               <thead className="bg-gray-50 border-b">
                 <tr>
                   <th className="w-8" />
-                  <Th k="name" label="Name" />
-                  <Th k="nationality" label="Nationalität" />
-                  <Th k="position" label="Stellenart" />
-                  <Th k="german" label="Deutsch" />
-                  <Th k="semester" label="Semesterferien" />
-                  <Th k="travel" label="Reisedatum" />
-                  <Th k="docs" label="Unterlagen" />
-                  <Th k="status" label="Status" />
+                  {renderTh({ k: "name", label: "Name" })}
+                  {renderTh({ k: "nationality", label: "Nationalität" })}
+                  {renderTh({ k: "position", label: "Stellenart" })}
+                  {renderTh({ k: "german", label: "Deutsch" })}
+                  {renderTh({ k: "semester", label: "Semesterferien" })}
+                  {renderTh({ k: "travel", label: "Reisedatum" })}
+                  {renderTh({ k: "docs", label: "Unterlagen" })}
+                  {renderTh({ k: "status", label: "Status" })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">

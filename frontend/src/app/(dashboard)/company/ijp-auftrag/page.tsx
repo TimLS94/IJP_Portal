@@ -87,8 +87,6 @@ export default function CompanyIJPRequestPage() {
     semester_break_end: "",
   });
 
-  useEffect(() => { loadData(); }, []);
-
   const loadData = async () => {
     try {
       const [requestsRes, jobsRes] = await Promise.all([
@@ -103,6 +101,8 @@ export default function CompanyIJPRequestPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => { loadData(); }, []);
 
   const loadRequestDetails = async (id: number) => {
     setDetailLoading(true);

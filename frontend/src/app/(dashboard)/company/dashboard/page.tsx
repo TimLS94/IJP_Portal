@@ -62,10 +62,6 @@ export default function CompanyDashboardPage() {
     try { localStorage.setItem("company_handbook_seen", "1"); } catch { /* ignore */ }
   };
 
-  useEffect(() => {
-    loadDashboard();
-  }, []);
-
   const dismissTranslationBanner = () => {
     const seenTranslationsRaw = localStorage.getItem("seenTranslations");
     const existingSeenTranslations = seenTranslationsRaw ? JSON.parse(seenTranslationsRaw) : [];
@@ -123,6 +119,10 @@ export default function CompanyDashboardPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
 
   if (loading) {
     return (

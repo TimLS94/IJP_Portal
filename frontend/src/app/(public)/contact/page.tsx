@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState } from "react";
 import Link from "next/link";
 import { Mail, MapPin, Send, Loader2, MessageSquare, User, Building2, CheckCircle } from "lucide-react";
@@ -30,8 +31,8 @@ export default function ContactPage() {
       toast.success(t("contact.messageSent"));
       setSent(true);
       reset();
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t("common.error"));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t("common.error")));
     } finally {
       setSending(false);
     }

@@ -177,11 +177,6 @@ export default function AdminDashboardPage() {
   const [timelineLoading, setTimelineLoading] = useState(false);
 
   useEffect(() => {
-    loadStats(periodDays, !stats);
-    loadJobReports();
-  }, [periodDays]);
-
-  useEffect(() => {
     adminAPI.getPremiumCancellations()
       .then(r => setCancellations(r.data?.cancellations || []))
       .catch(() => {});
@@ -189,10 +184,6 @@ export default function AdminDashboardPage() {
       .then(r => setSubStats(r.data))
       .catch(() => {});
   }, []);
-
-  useEffect(() => {
-    loadTimeline(timelineDays);
-  }, [timelineDays]);
 
   const loadStats = async (days: number, isInitial = false) => {
     if (isInitial) {
@@ -233,6 +224,10 @@ export default function AdminDashboardPage() {
     }
   };
 
+  useEffect(() => {
+    loadTimeline(timelineDays);
+  }, [timelineDays]);
+
   const loadJobReports = async () => {
     setReportsLoading(true);
     try {
@@ -244,6 +239,11 @@ export default function AdminDashboardPage() {
       setReportsLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadStats(periodDays, !stats);
+    loadJobReports();
+  }, [periodDays]);
 
   const loadArchivedJobs = async (reason: string | null) => {
     setArchivedLoading(true);
@@ -1548,8 +1548,8 @@ export default function AdminDashboardPage() {
           </div>
         </div>
         <p className="text-xs text-gray-400 mt-3">
-          „Zahlende Abos" = aktive, bezahlte Abos. „Im Testzeitraum" = laufende 7-Tage-Testphase.
-          „Im Test gekündigt" = Testphase läuft, wurde aber bereits gekündigt.
+          „Zahlende Abos&quot; = aktive, bezahlte Abos. „Im Testzeitraum&quot; = laufende 7-Tage-Testphase.
+          „Im Test gekündigt&quot; = Testphase läuft, wurde aber bereits gekündigt.
         </p>
       </div>
 
@@ -1579,7 +1579,7 @@ export default function AdminDashboardPage() {
                     </span>
                   )}
                   {c.comment && (
-                    <p className="text-sm text-gray-600 mt-1 break-words">„{c.comment}"</p>
+                    <p className="text-sm text-gray-600 mt-1 break-words">„{c.comment}&quot;</p>
                   )}
                 </div>
                 {c.created_at && (

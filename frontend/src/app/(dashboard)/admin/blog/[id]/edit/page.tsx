@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -56,8 +57,8 @@ export default function BlogEditorPage() {
       const r = await blogAPI.uploadImage(file);
       setValue("featured_image", r.data.url, { shouldDirty: true });
       toast.success("Bild hochgeladen");
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Upload fehlgeschlagen");
+    } catch (err) {
+      toast.error(apiErrorDetail(err, "Upload fehlgeschlagen"));
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -97,8 +98,8 @@ export default function BlogEditorPage() {
         toast.success("Artikel aktualisiert!");
       }
       router.push("/admin/blog");
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || "Fehler beim Speichern");
+    } catch (error) {
+      toast.error(apiErrorDetail(error, "Fehler beim Speichern"));
     } finally {
       setIsLoading(false);
     }

@@ -30,10 +30,6 @@ export default function AdminInviteTokensPage() {
   });
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
-    loadTokens();
-  }, []);
-
   const loadTokens = async () => {
     try {
       const response = await adminAPI.listInviteTokens();
@@ -44,6 +40,10 @@ export default function AdminInviteTokensPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadTokens();
+  }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

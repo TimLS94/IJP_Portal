@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { jobRequestsAPI, applicantAPI, contractsAPI, accountAPI } from "@/lib/api";
@@ -47,8 +48,8 @@ export default function ApplicantJobRequestPage() {
       setShowPwForm(false);
       setNewPw("");
       toast.success(t("account.passwordSet", "Passwort gesetzt – du kannst dich künftig direkt einloggen."));
-    } catch (e: any) {
-      toast.error(e?.response?.data?.detail || t("common.error"));
+    } catch (e) {
+      toast.error(apiErrorDetail(e, t("common.error")));
     } finally {
       setSavingPw(false);
     }
@@ -79,10 +80,6 @@ export default function ApplicantJobRequestPage() {
   // Verträge (nach job_request_id)
   const [contractsByRequest, setContractsByRequest] = useState<Record<number, any>>({});
   const [signingId, setSigningId] = useState<number | null>(null);
-
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const loadContracts = async () => {
     try {
@@ -122,8 +119,8 @@ export default function ApplicantJobRequestPage() {
       await contractsAPI.sign(contractId, fd);
       toast.success('Unterschriebener Vertrag hochgeladen – vielen Dank!');
       await loadContracts();
-    } catch (error: any) {
-      toast.error(error?.response?.data?.detail || 'Upload fehlgeschlagen');
+    } catch (error) {
+      toast.error(apiErrorDetail(error, 'Upload fehlgeschlagen'));
     } finally {
       setSigningId(null);
     }
@@ -146,6 +143,10 @@ export default function ApplicantJobRequestPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const openModal = async () => {
     try {
@@ -190,8 +191,8 @@ export default function ApplicantJobRequestPage() {
       setPreferredLocation('');
       setNotes('');
       loadData();
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t('jobRequest.createError'));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t('jobRequest.createError')));
     } finally {
       setSubmitting(false);
     }
@@ -490,7 +491,7 @@ export default function ApplicantJobRequestPage() {
                   })()}
 
                   {request.notes && (
-                    <p className="mt-3 text-sm text-gray-500 italic">"{request.notes}"</p>
+                    <p className="mt-3 text-sm text-gray-500 italic">&quot;{request.notes}&quot;</p>
                   )}
                 </div>
                 

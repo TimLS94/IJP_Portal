@@ -44,10 +44,6 @@ export default function ApplicantLikedJobsPage() {
   const [loading, setLoading] = useState(true);
   const [removingJob, setRemovingJob] = useState<number | null>(null);
 
-  useEffect(() => {
-    loadLikedJobs();
-  }, []);
-
   const loadLikedJobs = async () => {
     try {
       const response = await jobsAPI.getLikedJobs();
@@ -60,6 +56,10 @@ export default function ApplicantLikedJobsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadLikedJobs();
+  }, []);
 
   const handleUnlike = async (e: React.MouseEvent, jobId: number) => {
     e.preventDefault();

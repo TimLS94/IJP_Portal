@@ -42,10 +42,6 @@ export default function TeamMembersPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editRole, setEditRole] = useState("");
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const loadData = async () => {
     setLoading(true);
     try {
@@ -64,6 +60,10 @@ export default function TeamMembersPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const handleAddMember = async (e: React.FormEvent) => {
     e.preventDefault();

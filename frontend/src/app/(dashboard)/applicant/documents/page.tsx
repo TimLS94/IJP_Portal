@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useRef } from "react";
 import { documentsAPI, applicantAPI } from "@/lib/api";
 import { 
@@ -61,10 +62,6 @@ export default function ApplicantDocumentsPage() {
     { value: 'other', label: t('documentTypes.other') },
   ];
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const loadData = async () => {
     try {
       const [profileRes, docsRes] = await Promise.all([
@@ -85,6 +82,10 @@ export default function ApplicantDocumentsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -110,8 +111,8 @@ export default function ApplicantDocumentsPage() {
       setShowUploadModal(false);
       setDescription('');
       loadData();
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t('applicantDocuments.uploadFailed'));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t('applicantDocuments.uploadFailed')));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

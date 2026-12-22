@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect, useCallback } from "react";
 import { adminAPI } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -81,10 +82,10 @@ export default function AdminJobImportPage() {
       try {
         const r = await adminAPI.importJobFromUrl(url, Number(selected));
         setResults((prev) => [...prev, { url, ok: true, title: r.data.title, jobId: r.data.job_id }]);
-      } catch (err: any) {
+      } catch (err) {
         setResults((prev) => [
           ...prev,
-          { url, ok: false, error: err?.response?.data?.detail || "Import fehlgeschlagen" },
+          { url, ok: false, error: apiErrorDetail(err, "Import fehlgeschlagen") },
         ]);
       }
     }
@@ -167,7 +168,7 @@ export default function AdminJobImportPage() {
         </select>
         {managed.length === 0 && (
           <p className="text-xs text-amber-600 -mt-2 mb-4">
-            Noch keine Firma freigeschaltet – oben eine Firma „Freischalten".
+            Noch keine Firma freigeschaltet – oben eine Firma „Freischalten&quot;.
           </p>
         )}
 
@@ -218,7 +219,7 @@ export default function AdminJobImportPage() {
               </div>
             ))}
             <p className="text-xs text-gray-500 mt-2">
-              Entwürfe liegen unter „Meine Stellen" der Firma – dort prüfen, ggf. ergänzen und
+              Entwürfe liegen unter „Meine Stellen&quot; der Firma – dort prüfen, ggf. ergänzen und
               veröffentlichen.
             </p>
           </div>

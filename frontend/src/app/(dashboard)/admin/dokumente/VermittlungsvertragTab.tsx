@@ -274,7 +274,7 @@ export default function VermittlungsvertragTab() {
       {/* 4. Anlage 1 */}
       <div className="card p-4 mb-5">
         <h2 className="font-semibold text-gray-900 mb-1">4. Anlage 1 – Angaben zum Arbeitsplatz <span className="font-normal text-gray-400 text-sm">(optional)</span></h2>
-        <p className="text-xs text-gray-400 mb-3">Leer gelassene Felder bleiben im Dokument frei. Feld 10 (Beratungsstelle „Faire Integration") ist fest hinterlegt.</p>
+        <p className="text-xs text-gray-400 mb-3">Leer gelassene Felder bleiben im Dokument frei. Feld 10 (Beratungsstelle „Faire Integration&quot;) ist fest hinterlegt.</p>
 
         {/* Arbeitgeber aus DB suchen (Feld 1) */}
         <div className="relative mb-2" ref={coRef}>

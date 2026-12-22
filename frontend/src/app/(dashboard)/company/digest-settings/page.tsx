@@ -21,8 +21,6 @@ export default function DigestSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState({ enabled: true, days: "1,2,3,4,5", hour: 8 });
 
-  useEffect(() => { loadSettings(); }, []);
-
   const loadSettings = async () => {
     try {
       const response = await companyAPI.getDigestSettings();
@@ -30,6 +28,8 @@ export default function DigestSettingsPage() {
     } catch { /* fallback */ }
     finally { setLoading(false); }
   };
+
+  useEffect(() => { loadSettings(); }, []);
 
   const handleSave = async () => {
     setSaving(true);

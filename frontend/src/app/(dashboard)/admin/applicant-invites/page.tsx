@@ -47,10 +47,6 @@ export default function AdminApplicantInvitesPage() {
   const [creating, setCreating] = useState(false);
   const [loadingApplicants, setLoadingApplicants] = useState(false);
 
-  useEffect(() => {
-    loadInvites();
-  }, []);
-
   const loadInvites = async () => {
     try {
       const response = await adminAPI.listApplicantInvites();
@@ -61,6 +57,10 @@ export default function AdminApplicantInvitesPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadInvites();
+  }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

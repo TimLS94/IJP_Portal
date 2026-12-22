@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect } from "react";
 import {
   Download, Play, Trash2, Settings, CheckCircle,
@@ -83,10 +84,6 @@ export default function BaScraperPage() {
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [approvingAll, setApprovingAll] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   const loadData = async () => {
     try {
       const [cfgRes, statsRes, checkRes, pendingRes] = await Promise.all([
@@ -106,6 +103,10 @@ export default function BaScraperPage() {
       toast.error("Daten konnten nicht geladen werden");
     }
   };
+
+  useEffect(() => {
+    loadData();
+  }, []);
 
   const addKeyword = () => {
     const kw = keywordDraft.trim();
@@ -143,8 +144,8 @@ export default function BaScraperPage() {
       setLastResult(result);
       await loadData();
       toast.success(`${result.imported} neue Jobs importiert`);
-    } catch (err: any) {
-      const msg = err.response?.data?.detail || "Scraper-Fehler";
+    } catch (err) {
+      const msg = apiErrorDetail(err, "Scraper-Fehler");
       toast.error(msg);
     } finally {
       setRunning(false);

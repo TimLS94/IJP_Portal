@@ -49,7 +49,7 @@ function ResetPasswordContent() {
       await accountAPI.resetPassword(token, data.password);
       setIsSuccess(true);
       setTimeout(() => router.push("/login"), 3000);
-    } catch (error: any) {
+    } catch (error) {
       toast.error(getErrorMessage(error, "Fehler beim Zurücksetzen"));
     } finally {
       setIsLoading(false);

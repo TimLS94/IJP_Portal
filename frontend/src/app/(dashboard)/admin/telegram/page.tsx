@@ -147,7 +147,7 @@ export default function AdminTelegramPage() {
     }
   };
 
-  const StatusRow = ({ ok, label, value }: { ok: boolean; label: string; value?: string }) => (
+  const renderStatusRow = ({ ok, label, value }: { ok: boolean; label: string; value?: string }) => (
     <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
       <span className="text-sm text-gray-700">{label}</span>
       <span className="flex items-center gap-2 text-sm font-medium">
@@ -213,13 +213,9 @@ export default function AdminTelegramPage() {
           {/* Status */}
           <div className="card space-y-3">
             <h2 className="text-lg font-semibold text-gray-900">Status</h2>
-            <StatusRow ok={status.configured} label="Bot-Token (TELEGRAM_BOT_TOKEN)" />
-            <StatusRow ok={webhookOk} label="Webhook aktiv" value={webhookOk ? "verbunden" : "nicht gesetzt"} />
-            <StatusRow
-              ok={!!status.group_chat_id}
-              label="Ziel-Gruppe verbunden"
-              value={status.group_chat_id || "keine"}
-            />
+            {renderStatusRow({ ok: status.configured, label: "Bot-Token (TELEGRAM_BOT_TOKEN)" })}
+            {renderStatusRow({ ok: webhookOk, label: "Webhook aktiv", value: webhookOk ? "verbunden" : "nicht gesetzt" })}
+            {renderStatusRow({ ok: !!status.group_chat_id, label: "Ziel-Gruppe verbunden", value: status.group_chat_id || "keine" })}
             {status.webhook?.last_error_message && (
               <div className="flex items-start gap-2 p-3 bg-amber-50 rounded-lg text-sm text-amber-800">
                 <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />

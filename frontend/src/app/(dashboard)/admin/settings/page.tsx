@@ -129,10 +129,6 @@ export default function AdminSettingsPage() {
   const [savingDocReq, setSavingDocReq] = useState(false);
   const [docReqDirty, setDocReqDirty] = useState(false);
 
-  useEffect(() => {
-    loadFlags();
-  }, []);
-
   const loadDocRequirements = async () => {
     setLoadingDocReq(true);
     try {
@@ -228,6 +224,10 @@ export default function AdminSettingsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadFlags();
+  }, []);
 
   const toggleFlag = async (key: string) => {
     setSaving(key);

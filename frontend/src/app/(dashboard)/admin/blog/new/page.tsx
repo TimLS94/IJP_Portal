@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -49,8 +50,8 @@ export default function NewBlogPostPage() {
       const r = await blogAPI.uploadImage(file);
       setValue("featured_image", r.data.url, { shouldDirty: true });
       toast.success("Bild hochgeladen");
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail || "Upload fehlgeschlagen");
+    } catch (err) {
+      toast.error(apiErrorDetail(err, "Upload fehlgeschlagen"));
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -63,8 +64,8 @@ export default function NewBlogPostPage() {
       await blogAPI.adminCreatePost(data);
       toast.success("Artikel erstellt!");
       router.push("/admin/blog");
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || "Fehler beim Erstellen");
+    } catch (error) {
+      toast.error(apiErrorDetail(error, "Fehler beim Erstellen"));
     } finally {
       setIsLoading(false);
     }

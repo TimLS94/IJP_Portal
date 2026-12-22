@@ -1,5 +1,6 @@
 "use client";
 
+import { apiErrorDetail } from "@/lib/errors";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -303,8 +304,8 @@ export default function JobDetailClient({ initialJob, slug, forceLang }: Props) 
       setApplied(true);
       setShowApplyForm(false);
       try { trackJobApply(job.id, job.title); } catch {}
-    } catch (error: any) {
-      const errorMessage = error.response?.data?.detail || "Bewerbung fehlgeschlagen";
+    } catch (error) {
+      const errorMessage = apiErrorDetail(error, "Bewerbung fehlgeschlagen");
       // Prüfen ob Pflichtfelder fehlen
       if (errorMessage.includes("Pflichtfeld fehlt") || errorMessage.includes("Profil")) {
         setProfileIncomplete(true);
@@ -328,8 +329,8 @@ export default function JobDetailClient({ initialJob, slug, forceLang }: Props) 
       toast.success(t("jobDetail.reportSuccess"));
       setReported(true);
       setShowReportModal(false);
-    } catch (error: any) {
-      toast.error(error.response?.data?.detail || t("jobDetail.reportFailed"));
+    } catch (error) {
+      toast.error(apiErrorDetail(error, t("jobDetail.reportFailed")));
     } finally {
       setReporting(false);
     }

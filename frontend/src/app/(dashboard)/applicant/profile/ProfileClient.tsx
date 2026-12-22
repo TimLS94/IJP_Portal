@@ -1,5 +1,6 @@
 "use client";
 
+import type { ApiError } from "@/lib/errors";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -203,10 +204,10 @@ export default function ProfileClient() {
         // Nicht-IJP: gespeichert, aber Hinweis auf offene Pflichtangaben
         toast(t("applicant.savedStillOpen", { list: missingFields.join(", "), defaultValue: `Gespeichert. Noch offen: ${missingFields.join(", ")}` }), { icon: "⚠️", duration: 7000 });
       }
-    } catch (e: any) {
+    } catch (e) {
       // Backend-Fehler lesbar anzeigen – auch FastAPI-422 (detail ist dann ein Array
       // von {loc, msg}), damit der Student sieht, WELCHES Pflichtfeld fehlt.
-      const d = e?.response?.data?.detail;
+      const d = (e as ApiError)?.response?.data?.detail;
       let msg = t("common.error");
       if (typeof d === "string") {
         msg = d;

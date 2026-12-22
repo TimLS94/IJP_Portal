@@ -52,7 +52,7 @@ export default function CreateJobPage() {
 
   const toggleLanguage = (c: string) => { if (c === "de") return; enabledLanguages.includes(c) ? (setEnabledLanguages(enabledLanguages.filter(l => l !== c)), activeLanguage === c && setActiveLanguage("de")) : setEnabledLanguages([...enabledLanguages, c]); };
   const updateTranslation = (f: keyof Translation, v: string) => setTranslations({ ...translations, [activeLanguage]: { ...translations[activeLanguage], [f]: v } });
-  const togglePositionType = (v: string) => { if (selectedPositionTypes.includes(v)) { let n = selectedPositionTypes.filter(t => t !== v); if (v === "workandholiday") n = n.filter(t => t !== "saisonjob"); setSelectedPositionTypes(n); } else { let n = [...selectedPositionTypes, v]; if (v === "workandholiday" && !n.includes("saisonjob")) n.push("saisonjob"); setSelectedPositionTypes(n); } };
+  const togglePositionType = (v: string) => { if (selectedPositionTypes.includes(v)) { let n = selectedPositionTypes.filter(t => t !== v); if (v === "workandholiday") n = n.filter(t => t !== "saisonjob"); setSelectedPositionTypes(n); } else { const n = [...selectedPositionTypes, v]; if (v === "workandholiday" && !n.includes("saisonjob")) n.push("saisonjob"); setSelectedPositionTypes(n); } };
 
   useEffect(() => { companyAPI.getProfile().then(r => setIsPremium(!!r.data?.is_premium)).catch(() => {}); }, []);
 
