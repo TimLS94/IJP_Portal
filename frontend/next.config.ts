@@ -20,9 +20,12 @@ const CSP = [
 ].join("; ");
 
 const SECURITY_HEADERS = [
-  // CSP zunächst nur als Report-Only: blockt NICHTS, meldet aber Verstöße in der
-  // Browser-Konsole. So laufen Google-Login/Stripe/GA/Bilder sicher weiter.
-  // Umstellen auf "Content-Security-Policy", wenn die Konsole über alle Flows sauber ist.
+  // CSP SCHARF: blockt jetzt wirklich (Schutz vor XSS/Injection). Die Allowlist
+  // deckt alle genutzten Fremd-Origins ab (Google-Login/GSI, GA, Stripe, R2, API).
+  { key: "Content-Security-Policy", value: CSP },
+  // Zusätzlich weiter als Report-Only, damit künftige Verstöße (z.B. ein neu
+  // eingebundener Dienst) in der Browser-Konsole sichtbar bleiben, bevor sie
+  // jemanden treffen. Rollback: diese + die scharfe Zeile auf Report-Only stellen.
   { key: "Content-Security-Policy-Report-Only", value: CSP },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
