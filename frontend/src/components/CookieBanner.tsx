@@ -10,9 +10,24 @@ const CONSENT_KEY = "ga_consent";
 
 export type ConsentValue = "granted" | "denied" | null;
 
+// Safari wirft bei blockiertem Speicher (ITP / Private Mode) einen SecurityError
+// ("The operation is insecure.") schon beim localStorage-Zugriff. Immer kapseln,
+// sonst crasht der Banner (der auf JEDER Seite rendert) die komplette Seite.
 export function getStoredConsent(): ConsentValue {
   if (typeof window === "undefined") return null;
-  return (localStorage.getItem(CONSENT_KEY) as ConsentValue) ?? null;
+  try {
+    return (localStorage.getItem(CONSENT_KEY) as ConsentValue) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function storeConsent(value: Exclude<ConsentValue, null>): void {
+  try {
+    localStorage.setItem(CONSENT_KEY, value);
+  } catch {
+    /* Speicher blockiert -> Zustimmung gilt nur für diese Sitzung */
+  }
 }
 
 export function CookieBanner() {
@@ -32,13 +47,13 @@ export function CookieBanner() {
   }, []);
 
   const accept = () => {
-    localStorage.setItem(CONSENT_KEY, "granted");
+    storeConsent("granted");
     setConsent("granted");
     setVisible(false);
   };
 
   const decline = () => {
-    localStorage.setItem(CONSENT_KEY, "denied");
+    storeConsent("denied");
     setConsent("denied");
     setVisible(false);
   };
