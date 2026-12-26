@@ -200,6 +200,65 @@ REQUIRED_FIELDS = ("first_name", "last_name", "email")
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+# Spaltenlängen aus dem Applicant-Modell (Postgres erzwingt sie – SQLite nicht).
+# Zu lange Werte würden sonst beim Insert fehlschlagen. Lazy, damit der Import
+# der Modelle nicht beim Modulimport nötig ist.
+_COL_LIMITS: Optional[dict[str, int]] = None
+
+# Felder, deren überlange Werte in das zugehörige Straßenfeld gefaltet werden,
+# statt sie abzuschneiden (mongolische Adressen schreiben "Building X, Apt. Y"
+# oft in die Hausnummer – das würde VARCHAR(20) sprengen).
+_HOUSE_TO_STREET = {
+    "house_number": "street",
+    "university_house_number": "university_street",
+}
+
+
+def _col_limits() -> dict[str, int]:
+    global _COL_LIMITS
+    if _COL_LIMITS is None:
+        _COL_LIMITS = {
+            c.name: c.type.length
+            for c in Applicant.__table__.columns
+            if getattr(c.type, "length", None)
+        }
+    return _COL_LIMITS
+
+
+def row_length_warnings(data: dict) -> list[str]:
+    """Nicht-blockierende Hinweise, wenn Werte für die Vorschau angepasst würden."""
+    limits = _col_limits()
+    out = []
+    for hn, _street in _HOUSE_TO_STREET.items():
+        v = data.get(hn)
+        if isinstance(v, str) and hn in limits and len(v) > limits[hn]:
+            label = "Hausnummer" if hn == "house_number" else "Hausnummer (Uni)"
+            out.append(f"{label} zu lang – wird in die Straße übernommen")
+    return out
+
+
+def fit_lengths(data: dict) -> dict:
+    """Passt Werte an die Spaltenlängen an, damit der Insert nie an zu langen
+    Strings scheitert. Überlange Hausnummern werden in die Straße gefaltet,
+    alle übrigen Textfelder auf ihre Maximallänge gekürzt."""
+    limits = _col_limits()
+    data = dict(data)
+
+    for hn, street in _HOUSE_TO_STREET.items():
+        v = data.get(hn)
+        lim = limits.get(hn)
+        if isinstance(v, str) and lim and len(v) > lim:
+            base = (data.get(street) or "").strip()
+            merged = f"{base}, {v}".strip(", ").strip() if base else v
+            data[street] = merged
+            del data[hn]  # Hausnummer leeren – Inhalt steckt jetzt in der Straße
+
+    for field, value in list(data.items()):
+        lim = limits.get(field)
+        if lim and isinstance(value, str) and len(value) > lim:
+            data[field] = value[:lim]
+    return data
+
 
 def _header_label(col: Col) -> str:
     """Anzeige-Überschrift inkl. '*' bei Pflichtfeldern."""
@@ -371,6 +430,7 @@ def classify(db: Session, parsed: dict) -> dict:
                 warnings.append("Geburtsdatum fehlt/unlesbar")
             if "german_level" not in data:
                 warnings.append("Deutsch-Niveau fehlt/unlesbar")
+            warnings.extend(row_length_warnings(data))
 
         counts[status] += 1
         result_rows.append({
@@ -450,8 +510,11 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
                 portal="ijp",
                 position_types=list(position_types),
             )
+            # Werte an die Spaltenlängen anpassen (sonst scheitert der Insert in
+            # Postgres an zu langen Strings – z.B. "Building X, Apt. Y" als Hausnummer).
+            fitted = fit_lengths(data)
             # Alle geparsten Felder übernehmen (nur bekannte Applicant-Spalten)
-            for field, value in data.items():
+            for field, value in fitted.items():
                 if field == "email":
                     continue
                 if hasattr(applicant, field):
