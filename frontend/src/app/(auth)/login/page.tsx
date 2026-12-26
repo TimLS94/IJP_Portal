@@ -190,9 +190,11 @@ export default function LoginPage() {
           </form>
           )}
 
-        {/* Google Login für Bewerber */}
-        {!mfa && (
-        <div className="mt-6">
+        {/* Google Login für Bewerber.
+            GoogleLoginButton NICHT bedingt rendern: Das GSI-iframe muss gemountet
+            bleiben, sonst zerstört Safari es beim Wechsel in den MFA-Schritt und die
+            Seite stürzt weiß ab (siehe f687cb0). Daher nur per CSS ausblenden. */}
+        <div className="mt-6" style={{ display: mfa ? "none" : undefined }}>
           <div className="relative">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-gray-300" />
@@ -208,7 +210,6 @@ export default function LoginPage() {
             {t("auth.googleLoginHint")}
           </p>
         </div>
-        )}
 
         <div className="mt-6 text-center">
           <p className="text-gray-600">
