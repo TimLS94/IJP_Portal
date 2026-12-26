@@ -75,7 +75,9 @@ function generateJobListSchema(jobs: Job[]) {
     "itemListElement": jobs.slice(0, 20).map((job, index) => ({
       "@type": "ListItem",
       "position": index + 1,
-      "url": `https://www.jobonportal.de/jobs/${job.slug}`,
+      // Kanonische URL (slug-id), passend zu Sitemap/canonical – sonst zeigt die
+      // interne Verlinkung auf eine ID-lose Duplicate-URL.
+      "url": `https://www.jobonportal.de/jobs/${job.slug}-${job.id}`,
       "name": job.title,
     })),
   };
@@ -105,7 +107,7 @@ export default async function JobsPage() {
             {jobs.map((job) => (
               <article key={job.id} className="border p-4 rounded">
                 <h2>
-                  <Link href={`/jobs/${job.slug}`} className="text-blue-600 hover:underline">
+                  <Link href={`/jobs/${job.slug}-${job.id}`} className="text-blue-600 hover:underline">
                     {job.title}
                   </Link>
                 </h2>
@@ -124,7 +126,7 @@ export default async function JobsPage() {
         <ul>
           {jobs.map((job) => (
             <li key={job.id}>
-              <Link href={`/jobs/${job.slug}`}>
+              <Link href={`/jobs/${job.slug}-${job.id}`}>
                 {job.title} - {job.location} - {job.company_name}
               </Link>
             </li>

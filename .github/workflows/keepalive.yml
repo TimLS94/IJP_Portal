@@ -1,0 +1,42 @@
+name: Keep-Alive (Render wach halten)
+
+# Hält das Render-Backend wach, damit es nicht einschläft (Cold Start).
+# Hintergrund: Schläft das Backend ein, sieht Googlebot beim Crawlen einer
+# Stelle einen langsamen/fehlerhaften Response (5xx/Timeout) und wertet die
+# gültige Stelle als fehlerhaft -> schlecht für die Indexierung.
+#
+# Pingt das leichte /health (keine DB) + den öffentlichen Stellen-Endpoint
+# (wärmt DB-Verbindung). Scheduled Workflows können sich verzögern; für harte
+# Garantien zusätzlich einen externen Pinger (UptimeRobot/cron-job.org) nutzen.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *" # alle 10 Minuten
+  workflow_dispatch: # manuell über den Actions-Tab startbar
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Backend aufwecken (/health)
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -m 30 -o /dev/null -w "%{http_code}" https://ijp-portal.onrender.com/health || echo "000")
+            echo "Versuch $i: HTTP $code"
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "Backend hat nicht mit 200 geantwortet (nach Cold Start evtl. ok) – kein harter Fehler."
+
+      - name: DB-Verbindung wärmen (öffentliche Stellen)
+        run: |
+          curl -s -m 45 -o /dev/null -w "jobs/public: HTTP %{http_code} in %{time_total}s\n" \
+            https://ijp-portal.onrender.com/api/v1/jobs/public || true

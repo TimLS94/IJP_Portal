@@ -12,6 +12,7 @@ import {
   generateJobPostingSchema,
   hasTranslation,
   overlayTranslation,
+  canonicalJobSlug,
 } from "../../../jobs/[slug]/jobData";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://ijp-portal.onrender.com/api/v1";
@@ -72,8 +73,11 @@ export async function generateMetadata({
     ? en.description.replace(/<[^>]*>/g, "").substring(0, 160)
     : `${en.title} at ${job.company.name} in ${job.location}`;
 
-  const deUrl = `https://www.jobonportal.de/jobs/${slug}`;
-  const enUrl = `https://www.jobonportal.de/en/jobs/${slug}`;
+  // Canonical/hreflang IMMER aus der echten Stellen-ID (nicht aus der
+  // angefragten URL) -> verhindert Duplicate Content zur ID-losen Variante.
+  const canonicalSlug = canonicalJobSlug(job);
+  const deUrl = `https://www.jobonportal.de/jobs/${canonicalSlug}`;
+  const enUrl = `https://www.jobonportal.de/en/jobs/${canonicalSlug}`;
 
   return {
     title: `${en.title} - ${job.company.name}`,
@@ -128,6 +132,7 @@ export default async function EnglishJobDetailPage({
 
   // JSON-LD auf Basis der englischen Inhalte (Google Jobs, inLanguage: en)
   const enJob = overlayTranslation(job, "en");
+  const canonicalSlug = canonicalJobSlug(job);
   const jsonLd = generateJobPostingSchema(enJob, "en");
   const breadcrumbLd = {
     "@context": "https://schema.org",
@@ -135,7 +140,7 @@ export default async function EnglishJobDetailPage({
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Home", item: "https://www.jobonportal.de/en" },
       { "@type": "ListItem", position: 2, name: "Jobs", item: "https://www.jobonportal.de/jobs" },
-      { "@type": "ListItem", position: 3, name: enJob.title, item: `https://www.jobonportal.de/en/jobs/${slug}` },
+      { "@type": "ListItem", position: 3, name: enJob.title, item: `https://www.jobonportal.de/en/jobs/${canonicalSlug}` },
     ],
   };
 

@@ -154,6 +154,16 @@ export function transformJob(apiJob: JobFromAPI): Job {
   };
 }
 
+// Kanonischer URL-Slug einer Stelle: IMMER "<slug>-<id>", unabhängig davon,
+// unter welcher URL die Seite aufgerufen wurde. Das Backend löst sowohl
+// "/jobs/<slug>" als auch "/jobs/<slug>-<id>" auf dieselbe Stelle auf (beide
+// liefern 200) -> ohne feste Kanonisierung entstehen zwei indexierbare URLs
+// (Duplicate Content) und interne Links/Sitemap passen nicht zusammen.
+export function canonicalJobSlug(job: { slug: string; id: number }): string {
+  const suffix = `-${job.id}`;
+  return job.slug.endsWith(suffix) ? job.slug : `${job.slug}${suffix}`;
+}
+
 // Server-side Daten laden
 export async function getJob(slug: string): Promise<Job | null> {
   // Endpoint: /jobs/by-slug/{slug-with-id} z.B. /jobs/by-slug/test-3

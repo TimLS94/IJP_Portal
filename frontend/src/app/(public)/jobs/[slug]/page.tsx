@@ -10,6 +10,7 @@ import {
   getRelatedJobs,
   generateJobPostingSchema,
   hasTranslation,
+  canonicalJobSlug,
 } from "./jobData";
 
 // Stellenart -> Label für Kategorie-Links (interne Verlinkung/SEO)
@@ -72,7 +73,11 @@ export async function generateMetadata({
     ? job.description.replace(/<[^>]*>/g, "").substring(0, 160)
     : `${job.title} bei ${job.company.name} in ${job.location}`;
 
-  const pageUrl = `https://www.jobonportal.de/jobs/${slug}`;
+  // Canonical IMMER aus der echten Stellen-ID bauen (nicht aus der angefragten
+  // URL): sonst kanonisiert sich die ID-lose Variante auf sich selbst und es
+  // entsteht Duplicate Content zu "/jobs/<slug>-<id>".
+  const canonicalSlug = canonicalJobSlug(job);
+  const pageUrl = `https://www.jobonportal.de/jobs/${canonicalSlug}`;
 
   // hreflang nur bei eigenen Stellen mit echter EN-Übersetzung: dann existiert
   // unter /en/jobs/<slug> eine englische Variante. Externe (BA-)Stellen bekommen
@@ -81,7 +86,7 @@ export async function generateMetadata({
   const languageAlternates = hasEn
     ? {
         de: pageUrl,
-        en: `https://www.jobonportal.de/en/jobs/${slug}`,
+        en: `https://www.jobonportal.de/en/jobs/${canonicalSlug}`,
         "x-default": pageUrl,
       }
     : undefined;
@@ -133,6 +138,7 @@ export default async function JobDetailPage({
   }
 
   const relatedJobs = await getRelatedJobs(job.id);
+  const canonicalSlug = canonicalJobSlug(job);
 
   const jsonLd = generateJobPostingSchema(job);
   const breadcrumbLd = {
@@ -141,7 +147,7 @@ export default async function JobDetailPage({
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Startseite", item: "https://www.jobonportal.de" },
       { "@type": "ListItem", position: 2, name: "Stellenangebote", item: "https://www.jobonportal.de/jobs" },
-      { "@type": "ListItem", position: 3, name: job.title, item: `https://www.jobonportal.de/jobs/${slug}` },
+      { "@type": "ListItem", position: 3, name: job.title, item: `https://www.jobonportal.de/jobs/${canonicalSlug}` },
     ],
   };
 
