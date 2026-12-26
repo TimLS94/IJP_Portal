@@ -206,6 +206,8 @@ def ensure_external_job_columns():
             ("partner_links", "can_add_interview_candidates", "BOOLEAN DEFAULT FALSE"),
             ("partner_links", "notification_emails", "TEXT"),
             ("partner_links", "documents_to_partner", "BOOLEAN DEFAULT FALSE"),
+            ("partner_links", "can_import_students", "BOOLEAN DEFAULT FALSE"),
+            ("partner_links", "import_template", "VARCHAR(50)"),
             ("applicants", "documents_recipient", "VARCHAR(16)"),
             ("documents", "shared_with_partner", "BOOLEAN DEFAULT FALSE"),
         ]

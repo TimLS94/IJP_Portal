@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import {
   Link2, Plus, Trash2, Copy, Check, X, Users,
-  Loader2, ToggleLeft, ToggleRight, ExternalLink, Shield, Lock, Eye, EyeOff, Mail, Building2
+  Loader2, ToggleLeft, ToggleRight, ExternalLink, Shield, Lock, Eye, EyeOff, Mail, Building2, Upload
 } from "lucide-react";
 import { adminPartnerLinksAPI, adminAPI, crmAPI } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -26,6 +26,8 @@ interface PartnerLink {
   can_edit_students?: boolean;
   can_add_interview_candidates?: boolean;
   send_onboarding_email?: boolean;
+  can_import_students?: boolean;
+  import_template?: string;
   notification_emails?: string;
   documents_to_partner?: boolean;
   has_password?: boolean;
@@ -119,6 +121,7 @@ export default function AdminPartnerLinksPage() {
     setEmployerEditId(link.id);
   };
   const [inviteSources, setInviteSources] = useState<ApplicantInvite[]>([]);
+  const [importTemplates, setImportTemplates] = useState<{ key: string; label: string }[]>([]);
 
   const [form, setForm] = useState({
     name: "",
@@ -147,9 +150,26 @@ export default function AdminPartnerLinksPage() {
     }
   };
 
+  const setImportTemplate = async (link: PartnerLink, value: string) => {
+    try {
+      // Vorlage wählen = Import gleichzeitig an/aus: leere Auswahl schaltet ihn ab.
+      await adminPartnerLinksAPI.update(link.id, {
+        import_template: value,
+        can_import_students: !!value,
+      });
+      toast.success(value ? "Excel-Import aktiviert" : "Excel-Import deaktiviert");
+      loadLinks();
+    } catch {
+      toast.error("Fehler beim Aktualisieren");
+    }
+  };
+
   useEffect(() => {
     loadLinks();
     loadInviteSources();
+    adminPartnerLinksAPI.importTemplates()
+      .then((res) => setImportTemplates(res.data.templates || []))
+      .catch(() => { /* Dropdown bleibt leer */ });
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -487,6 +507,20 @@ export default function AdminPartnerLinksPage() {
                         onChange={() => togglePermission(link, "documents_to_partner")}
                       />
                       Unterlagen standardmäßig an Partner
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-700" title="Der Partner kann im Partner-Portal eine Excel in diesem Format hochladen, um mehrere Studenten auf einmal anzulegen. Leer = Import aus.">
+                      <Upload className="h-4 w-4 text-gray-500" />
+                      Excel-Import:
+                      <select
+                        className="border border-gray-300 rounded px-2 py-1 text-sm"
+                        value={link.import_template || ""}
+                        onChange={(e) => setImportTemplate(link, e.target.value)}
+                      >
+                        <option value="">— aus —</option>
+                        {importTemplates.map((t) => (
+                          <option key={t.key} value={t.key}>{t.label}</option>
+                        ))}
+                      </select>
                     </label>
                     <button
                       type="button"

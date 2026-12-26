@@ -4,7 +4,7 @@ Partner-Links API
 Öffentliche read-only Ansicht für externe Partner (Sprachschulen, Agenturen),
 die Bewerber an IJP vermitteln. Kein Login — nur Token-Validierung.
 """
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -221,6 +221,8 @@ class CreatePartnerLinkSchema(BaseModel):
     send_onboarding_email: Optional[bool] = None
     notification_emails: Optional[str] = None
     documents_to_partner: Optional[bool] = None
+    can_import_students: Optional[bool] = None
+    import_template: Optional[str] = None
     password: Optional[str] = None  # Klartext zum Setzen; leer/None = kein Passwort
     employer_option_ids: Optional[List[int]] = None  # CRM-Betriebe fürs Wunsch-Arbeitgeber-Dropdown
 
@@ -236,6 +238,8 @@ class UpdatePartnerLinkSchema(BaseModel):
     send_onboarding_email: Optional[bool] = None
     notification_emails: Optional[str] = None
     documents_to_partner: Optional[bool] = None
+    can_import_students: Optional[bool] = None
+    import_template: Optional[str] = None
     password: Optional[str] = None  # Klartext zum Setzen; "" = Passwortschutz entfernen
     employer_option_ids: Optional[List[int]] = None  # None = unverändert, [] = Liste leeren
 
@@ -304,6 +308,8 @@ async def list_partner_links(
             "send_onboarding_email": bool(getattr(link, "send_onboarding_email", True)),
             "notification_emails": getattr(link, "notification_emails", None) or "",
             "documents_to_partner": bool(getattr(link, "documents_to_partner", False)),
+            "can_import_students": bool(getattr(link, "can_import_students", False)),
+            "import_template": getattr(link, "import_template", None) or "",
             "has_password": bool(getattr(link, "password_hash", None)),
             "password": getattr(link, "password_plain", None),  # Klartext (nur Admin) zum Wiederanzeigen
             "applicant_count": applicant_count,
@@ -332,6 +338,8 @@ async def create_partner_link(
         send_onboarding_email=True if data.send_onboarding_email is None else data.send_onboarding_email,
         notification_emails=((data.notification_emails or "").strip() or None),
         documents_to_partner=False if data.documents_to_partner is None else data.documents_to_partner,
+        can_import_students=False if data.can_import_students is None else data.can_import_students,
+        import_template=((data.import_template or "").strip() or None),
         password_hash=(get_password_hash(data.password) if (data.password or "").strip() else None),
         password_plain=((data.password or "").strip() or None),
     )
@@ -375,6 +383,10 @@ async def update_partner_link(
         link.notification_emails = data.notification_emails.strip() or None
     if data.documents_to_partner is not None:
         link.documents_to_partner = data.documents_to_partner
+    if data.can_import_students is not None:
+        link.can_import_students = data.can_import_students
+    if data.import_template is not None:
+        link.import_template = data.import_template.strip() or None
     if data.password is not None:
         # "" entfernt den Passwortschutz, sonst neues Passwort setzen.
         link.password_hash = get_password_hash(data.password) if data.password.strip() else None
@@ -549,9 +561,135 @@ async def get_partner_view(
         "can_add_students": bool(getattr(link, "can_add_students", True)),
         "can_edit_students": can_edit,
         "can_add_interview_candidates": bool(getattr(link, "can_add_interview_candidates", False)),
+        "can_import_students": _import_enabled(link),
+        "import_template": (getattr(link, "import_template", None) or ""),
+        "import_template_label": _import_template_label(link),
         "employer_options": employer_options,
         "applicants": entries,
     }
+
+
+# ==========================================================================
+# Excel-Import: Partner legt mehrere Studenten per Excel-Datei an
+# ==========================================================================
+def _import_enabled(link) -> bool:
+    """True, wenn der Admin den Excel-Import für diesen Link freigegeben UND eine
+    gültige, bekannte Vorlage gewählt hat."""
+    from app.services import student_import_service as sis
+    if not bool(getattr(link, "can_import_students", False)):
+        return False
+    return sis.get_template(getattr(link, "import_template", None) or "") is not None
+
+
+def _import_template_label(link) -> str:
+    from app.services import student_import_service as sis
+    tpl = sis.get_template(getattr(link, "import_template", None) or "")
+    return tpl["label"] if tpl else ""
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    """Lädt die hochgeladene Datei (max. 5 MB) und prüft die Endung grob."""
+    name = (file.filename or "").lower()
+    if not name.endswith(".xlsx"):
+        raise HTTPException(status_code=400, detail="Bitte eine Excel-Datei (.xlsx) hochladen.")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Die Datei ist leer.")
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Die Datei ist zu groß (max. 5 MB).")
+    return content
+
+
+def _import_link_or_403(token: str, request: Request, db: Session):
+    """Gemeinsame Zugangsprüfung für die Import-Endpunkte."""
+    link = db.query(PartnerLink).filter(PartnerLink.token == token).first()
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link nicht gefunden oder deaktiviert")
+    if not _partner_authorized(link, request):
+        raise HTTPException(status_code=401, detail="Passwort erforderlich")
+    if not _import_enabled(link):
+        raise HTTPException(status_code=403, detail="Der Excel-Import ist für diesen Link nicht freigegeben.")
+    return link
+
+
+@router.get("/admin/import-templates")
+async def list_import_templates(current_user: User = Depends(require_admin)):
+    """Liste der verfügbaren Excel-Import-Vorlagen (für das Admin-Dropdown)."""
+    from app.services import student_import_service as sis
+    return {"templates": sis.list_templates()}
+
+
+@router.get("/partner/{token}/import/template")
+async def partner_import_template(token: str, request: Request, db: Session = Depends(get_db)):
+    """Leere Vorlagen-Excel zum Herunterladen (passend zur konfigurierten Vorlage)."""
+    from app.services import student_import_service as sis
+    link = _import_link_or_403(token, request, db)
+    content = sis.build_template_xlsx(link.import_template)
+    if content is None:
+        raise HTTPException(status_code=400, detail="Vorlage nicht verfügbar.")
+    tpl = sis.get_template(link.import_template)
+    fname = f"Import_{(tpl['key'] if tpl else 'vorlage')}.xlsx"
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@router.post("/partner/{token}/import/preview")
+async def partner_import_preview(
+    token: str,
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Liest die hochgeladene Excel-Datei und gibt eine Vorschau zurück
+    (neu / Duplikat / Fehler je Zeile) – es wird NICHTS angelegt."""
+    from app.services import student_import_service as sis
+    from app.core.rate_limiter import check_rate_limit, get_client_ip
+    await check_rate_limit(f"ip:{get_client_ip(request)}", "partner_import", max_requests=20, window_seconds=60)
+
+    link = _import_link_or_403(token, request, db)
+    content = await _read_upload(file)
+    parsed = sis.parse_upload(content, link.import_template)
+    if not parsed.get("ok"):
+        raise HTTPException(status_code=400, detail=parsed.get("error") or "Datei konnte nicht gelesen werden.")
+    return sis.classify(db, parsed)
+
+
+@router.post("/partner/{token}/import/commit")
+async def partner_import_commit(
+    token: str,
+    request: Request,
+    file: UploadFile = File(...),
+    send_email: bool = Form(False),
+    db: Session = Depends(get_db),
+):
+    """Legt die als 'neu' erkannten Studenten aus der Excel-Datei an. Duplikate
+    (E-Mail bereits vorhanden) und Fehlerzeilen werden übersprungen."""
+    from app.services import student_import_service as sis
+    from app.core.rate_limiter import check_rate_limit, get_client_ip
+    await check_rate_limit(f"ip:{get_client_ip(request)}", "partner_import", max_requests=20, window_seconds=60)
+
+    link = _import_link_or_403(token, request, db)
+    content = await _read_upload(file)
+    parsed = sis.parse_upload(content, link.import_template)
+    if not parsed.get("ok"):
+        raise HTTPException(status_code=400, detail=parsed.get("error") or "Datei konnte nicht gelesen werden.")
+    result = sis.commit(db, link, parsed, send_email=bool(send_email))
+
+    # Benachrichtigung an IJP (Telegram), damit der Import nicht unbemerkt bleibt
+    try:
+        from app.services.alert_service import notify_text
+        if result.get("created"):
+            notify_text(
+                f"partner-import:{link.id}:{result['created']}",
+                f"📥 Partner-Import: {link.name} hat {result['created']} Student(en) angelegt "
+                f"({result['skipped_duplicate']} Duplikate, {result['failed']} Fehler).",
+            )
+    except Exception:
+        pass
+    return result
 
 
 @router.get("/partner/{token}/documents/{document_id}")

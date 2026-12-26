@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, type MouseEvent as R
 import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { partnerAPI } from "@/lib/api";
+import ExcelImportPanel from "./ExcelImportPanel";
 import {
   CheckCircle2, XCircle, Clock, Users, FileText,
   Filter, Loader2, AlertCircle, ChevronDown, ChevronUp,
@@ -81,6 +82,9 @@ interface PartnerData {
   can_add_students?: boolean;
   can_edit_students?: boolean;
   can_add_interview_candidates?: boolean;
+  can_import_students?: boolean;
+  import_template?: string;
+  import_template_label?: string;
   employer_options?: EmployerOption[];
   applicants: ApplicantEntry[];
 }
@@ -1245,6 +1249,16 @@ export default function PartnerViewPage() {
             </form>
           )}
         </div>
+        )}
+
+        {/* Studenten per Excel importieren (nur wenn der Admin eine Vorlage freigegeben hat) */}
+        {data.can_import_students && (
+          <ExcelImportPanel
+            token={token}
+            templateLabel={data.import_template_label}
+            lang={lang}
+            onImported={() => fetchData(dateFrom || undefined, dateTo || undefined)}
+          />
         )}
 
         {/* Bewerbungsgespräch-Kandidaten (nur wenn der Admin es freigegeben hat) */}

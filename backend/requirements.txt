@@ -76,3 +76,4 @@ google-genai>=1.0.0
 
 # Zahlungen (Premium-Abo)
 stripe>=9.0.0
+openpyxl==3.1.5

@@ -43,6 +43,12 @@ class PartnerLink(Base):
     # Pro Student übersteuerbar (applicant.documents_recipient). Rückwirkend änderbar.
     documents_to_partner = Column(Boolean, default=False, server_default="false", nullable=False)
 
+    # Excel-Import: Darf dieser Partner Studenten per Excel-Datei importieren?
+    can_import_students = Column(Boolean, default=False, server_default="false", nullable=False)
+    # Erwartete Import-Vorlage (Key aus student_import_service.TEMPLATES, z.B. "mongolei").
+    # NULL/leer = kein Import. Verschiedene Partner können verschiedene Vorlagen haben.
+    import_template = Column(String(50), nullable=True)
+
     # Optionaler Passwortschutz des Links (vom Admin vorgegeben). Ist er gesetzt,
     # muss der Partner vor dem Zugriff das Passwort eingeben. NULL = offener Link.
     password_hash = Column(String(255), nullable=True)

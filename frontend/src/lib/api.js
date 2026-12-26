@@ -742,6 +742,7 @@ export const adminPartnerLinksAPI = {
   create: (data) => api.post('/admin/partner-links', data),
   update: (id, data) => api.patch(`/admin/partner-links/${id}`, data),
   delete: (id) => api.delete(`/admin/partner-links/${id}`),
+  importTemplates: () => api.get('/admin/import-templates'),
 };
 
 // Admin: Bewerbungsgespräch-Kandidaten (reine IJP-Thematik)
@@ -861,6 +862,26 @@ export const partnerAPI = {
   // ZIP-Export aller von IJP bereitgestellten Unterlagen dieses Partners
   exportDocuments: (token) =>
     axios.get(`${partnerBase()}/partner/${token}/documents.zip`, { responseType: 'blob', headers: partnerHeaders(token) }),
+  // Excel-Import: leere Vorlage herunterladen
+  downloadImportTemplate: (token) =>
+    axios.get(`${partnerBase()}/partner/${token}/import/template`, { responseType: 'blob', headers: partnerHeaders(token) }),
+  // Excel-Import: Vorschau (legt nichts an)
+  importPreview: (token, file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return axios.post(`${partnerBase()}/partner/${token}/import/preview`, fd, {
+      headers: { ...partnerHeaders(token), 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  // Excel-Import: Studenten tatsächlich anlegen
+  importCommit: (token, file, sendEmail = false) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('send_email', sendEmail ? 'true' : 'false');
+    return axios.post(`${partnerBase()}/partner/${token}/import/commit`, fd, {
+      headers: { ...partnerHeaders(token), 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };
 
 export default api;
