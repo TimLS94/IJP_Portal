@@ -142,6 +142,55 @@ class DocumentService:
         return document
     
     @staticmethod
+    async def save_bytes(
+        file_content: bytes,
+        original_name: str,
+        applicant_id: int,
+        document_type: DocumentType,
+        description: str,
+        db: Session,
+    ) -> Document:
+        """Wie save_file, aber aus rohen Bytes (z.B. einer Datei aus einer ZIP beim
+        Partner-Dokument-Import). Validiert Endung, Größe und PDF-Magic-Bytes."""
+        if not DocumentService.is_allowed_file(original_name):
+            raise HTTPException(status_code=400, detail="Nur PDF-Dateien sind erlaubt.")
+        if not file_content:
+            raise HTTPException(status_code=400, detail="Die Datei ist leer.")
+        if len(file_content) > settings.MAX_FILE_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Datei zu groß. Maximum: {settings.MAX_FILE_SIZE / 1024 / 1024} MB",
+            )
+        if not DocumentService.is_valid_pdf(file_content):
+            raise HTTPException(status_code=400, detail="Die Datei ist keine gültige PDF.")
+
+        ext = DocumentService.get_file_extension(original_name)
+        unique_filename = f"{uuid.uuid4()}.{ext}"
+        success, file_path, error = await storage_service.upload_file(
+            file_content=file_content,
+            applicant_id=applicant_id,
+            filename=unique_filename,
+            content_type="application/pdf",
+        )
+        if not success:
+            raise HTTPException(status_code=500, detail=f"Fehler beim Speichern der Datei: {error}")
+
+        document = Document(
+            applicant_id=applicant_id,
+            document_type=document_type,
+            file_name=unique_filename,
+            original_name=original_name[:255],
+            file_path=file_path,
+            file_size=len(file_content),
+            mime_type="application/pdf",
+            description=(description or "")[:500],
+        )
+        db.add(document)
+        db.commit()
+        db.refresh(document)
+        return document
+
+    @staticmethod
     async def get_file_content(document: Document) -> Optional[bytes]:
         """Holt den Inhalt einer Datei"""
         success, content, error = await storage_service.download_file(document.file_path)

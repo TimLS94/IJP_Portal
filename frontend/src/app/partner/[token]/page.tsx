@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { partnerAPI } from "@/lib/api";
 import ExcelImportPanel from "./ExcelImportPanel";
+import DocumentImportPanel from "./DocumentImportPanel";
 import {
   CheckCircle2, XCircle, Clock, Users, FileText,
   Filter, Loader2, AlertCircle, ChevronDown, ChevronUp,
@@ -85,6 +86,7 @@ interface PartnerData {
   can_import_students?: boolean;
   import_template?: string;
   import_template_label?: string;
+  can_import_documents?: boolean;
   employer_options?: EmployerOption[];
   applicants: ApplicantEntry[];
 }
@@ -1256,6 +1258,15 @@ export default function PartnerViewPage() {
           <ExcelImportPanel
             token={token}
             templateLabel={data.import_template_label}
+            lang={lang}
+            onImported={() => fetchData(dateFrom || undefined, dateTo || undefined)}
+          />
+        )}
+
+        {/* Studenten-Dokumente per ZIP importieren (nur wenn der Admin es freigegeben hat) */}
+        {data.can_import_documents && (
+          <DocumentImportPanel
+            token={token}
             lang={lang}
             onImported={() => fetchData(dateFrom || undefined, dateTo || undefined)}
           />

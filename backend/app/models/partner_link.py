@@ -49,6 +49,11 @@ class PartnerLink(Base):
     # NULL/leer = kein Import. Verschiedene Partner können verschiedene Vorlagen haben.
     import_template = Column(String(50), nullable=True)
 
+    # Dokument-Import: Darf dieser Partner Studenten-Dokumente per ZIP importieren?
+    # Dateien/Ordner tragen die Personen-ID (z.B. "FJ27-001") -> Zuordnung über
+    # Applicant.partner_ref. Siehe document_import_service.
+    can_import_documents = Column(Boolean, default=False, server_default="false", nullable=False)
+
     # Optionaler Passwortschutz des Links (vom Admin vorgegeben). Ist er gesetzt,
     # muss der Partner vor dem Zugriff das Passwort eingeben. NULL = offener Link.
     password_hash = Column(String(255), nullable=True)

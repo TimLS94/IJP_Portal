@@ -139,6 +139,9 @@ class Applicant(Base):
     invite_source = Column(String(255), nullable=True)  # z.B. "Sprachschule Taschkent"
     invite_source_country = Column(String(100), nullable=True)  # z.B. "Usbekistan"
     invite_token_id = Column(Integer, ForeignKey("applicant_invite_tokens.id"), nullable=True)
+    # Partner-eigene Referenz-ID (z.B. "FJ27-001" aus Spalte A der Import-Excel).
+    # Anker für den Dokument-Import: Dateien/Ordner tragen diese ID im Namen.
+    partner_ref = Column(String(50), nullable=True, index=True)
 
     # ========== PORTAL-SEGMENTIERUNG ==========
     # "jobon" = normales öffentliches Portal, "ijp" = abgeschottetes IJP-Studenten-Unterportal.

@@ -223,6 +223,7 @@ class CreatePartnerLinkSchema(BaseModel):
     documents_to_partner: Optional[bool] = None
     can_import_students: Optional[bool] = None
     import_template: Optional[str] = None
+    can_import_documents: Optional[bool] = None
     password: Optional[str] = None  # Klartext zum Setzen; leer/None = kein Passwort
     employer_option_ids: Optional[List[int]] = None  # CRM-Betriebe fürs Wunsch-Arbeitgeber-Dropdown
 
@@ -240,6 +241,7 @@ class UpdatePartnerLinkSchema(BaseModel):
     documents_to_partner: Optional[bool] = None
     can_import_students: Optional[bool] = None
     import_template: Optional[str] = None
+    can_import_documents: Optional[bool] = None
     password: Optional[str] = None  # Klartext zum Setzen; "" = Passwortschutz entfernen
     employer_option_ids: Optional[List[int]] = None  # None = unverändert, [] = Liste leeren
 
@@ -310,6 +312,7 @@ async def list_partner_links(
             "documents_to_partner": bool(getattr(link, "documents_to_partner", False)),
             "can_import_students": bool(getattr(link, "can_import_students", False)),
             "import_template": getattr(link, "import_template", None) or "",
+            "can_import_documents": bool(getattr(link, "can_import_documents", False)),
             "has_password": bool(getattr(link, "password_hash", None)),
             "password": getattr(link, "password_plain", None),  # Klartext (nur Admin) zum Wiederanzeigen
             "applicant_count": applicant_count,
@@ -340,6 +343,7 @@ async def create_partner_link(
         documents_to_partner=False if data.documents_to_partner is None else data.documents_to_partner,
         can_import_students=False if data.can_import_students is None else data.can_import_students,
         import_template=((data.import_template or "").strip() or None),
+        can_import_documents=False if data.can_import_documents is None else data.can_import_documents,
         password_hash=(get_password_hash(data.password) if (data.password or "").strip() else None),
         password_plain=((data.password or "").strip() or None),
     )
@@ -387,6 +391,8 @@ async def update_partner_link(
         link.can_import_students = data.can_import_students
     if data.import_template is not None:
         link.import_template = data.import_template.strip() or None
+    if data.can_import_documents is not None:
+        link.can_import_documents = data.can_import_documents
     if data.password is not None:
         # "" entfernt den Passwortschutz, sonst neues Passwort setzen.
         link.password_hash = get_password_hash(data.password) if data.password.strip() else None
@@ -564,6 +570,7 @@ async def get_partner_view(
         "can_import_students": _import_enabled(link),
         "import_template": (getattr(link, "import_template", None) or ""),
         "import_template_label": _import_template_label(link),
+        "can_import_documents": bool(getattr(link, "can_import_documents", False)),
         "employer_options": employer_options,
         "applicants": entries,
     }
@@ -686,6 +693,93 @@ async def partner_import_commit(
                 f"partner-import:{link.id}:{result['created']}",
                 f"📥 Partner-Import: {link.name} hat {result['created']} Student(en) angelegt "
                 f"({result['skipped_duplicate']} Duplikate, {result['failed']} Fehler).",
+            )
+    except Exception:
+        pass
+    return result
+
+
+# ==========================================================================
+# Dokument-Import: Partner lädt Studenten-Unterlagen als ZIP hoch
+# Zuordnung über die Personen-ID (FJ27-xxx) im Datei-/Ordnernamen gegen
+# Applicant.partner_ref – nur für Studenten DIESES Partners. Siehe
+# document_import_service. Nur PDF wird gespeichert.
+# ==========================================================================
+def _doc_import_link_or_403(token: str, request: Request, db: Session):
+    link = db.query(PartnerLink).filter(PartnerLink.token == token).first()
+    if not link or not link.is_active:
+        raise HTTPException(status_code=404, detail="Link nicht gefunden oder deaktiviert")
+    if not _partner_authorized(link, request):
+        raise HTTPException(status_code=401, detail="Passwort erforderlich")
+    if not bool(getattr(link, "can_import_documents", False)):
+        raise HTTPException(status_code=403, detail="Der Dokument-Import ist für diesen Link nicht freigegeben.")
+    return link
+
+
+async def _read_zip_upload(file: UploadFile) -> bytes:
+    """Lädt die hochgeladene ZIP (max. 300 MB) und prüft die Endung grob."""
+    name = (file.filename or "").lower()
+    if not name.endswith(".zip"):
+        raise HTTPException(status_code=400, detail="Bitte eine ZIP-Datei (.zip) hochladen.")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Die Datei ist leer.")
+    if len(content) > 300 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Die Datei ist zu groß (max. 300 MB).")
+    return content
+
+
+@router.post("/partner/{token}/documents/import/preview")
+async def partner_doc_import_preview(
+    token: str,
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Liest die ZIP und gibt eine Vorschau zurück (je Datei: Student, Typ, Status:
+    neu / Duplikat / übersprungen-kein-PDF / nicht-zuordenbar) – es wird NICHTS gespeichert."""
+    from app.services import document_import_service as dis
+    from app.core.rate_limiter import check_rate_limit, get_client_ip
+    await check_rate_limit(f"ip:{get_client_ip(request)}", "partner_doc_import", max_requests=20, window_seconds=60)
+
+    link = _doc_import_link_or_403(token, request, db)
+    content = await _read_zip_upload(file)
+    parsed = dis.parse_zip(content)
+    if not parsed.get("ok"):
+        raise HTTPException(status_code=400, detail=parsed.get("error") or "Archiv konnte nicht gelesen werden.")
+    result = dis.classify(db, link, parsed)
+    # Internen ZIP-Pfad nicht an den Client geben
+    for r in result.get("rows", []):
+        r.pop("path", None)
+    return result
+
+
+@router.post("/partner/{token}/documents/import/commit")
+async def partner_doc_import_commit(
+    token: str,
+    request: Request,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Speichert die als 'neu' erkannten PDF-Dokumente an den passenden Studenten."""
+    from app.services import document_import_service as dis
+    from app.core.rate_limiter import check_rate_limit, get_client_ip
+    await check_rate_limit(f"ip:{get_client_ip(request)}", "partner_doc_import", max_requests=20, window_seconds=60)
+
+    link = _doc_import_link_or_403(token, request, db)
+    content = await _read_zip_upload(file)
+    result = await dis.commit(db, link, content)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error") or "Import fehlgeschlagen.")
+
+    try:
+        from app.services.alert_service import notify_text
+        if result.get("created"):
+            notify_text(
+                f"partner-doc-import:{link.id}:{result['created']}",
+                f"📎 Partner-Dokument-Import: {link.name} hat {result['created']} Dokument(e) hochgeladen "
+                f"({result.get('skipped_duplicate', 0)} Duplikate, {result.get('skipped_nonpdf', 0)} kein PDF, "
+                f"{result.get('unmatched', 0)} nicht zuordenbar, {result.get('failed', 0)} Fehler).",
             )
     except Exception:
         pass

@@ -208,7 +208,9 @@ def ensure_external_job_columns():
             ("partner_links", "documents_to_partner", "BOOLEAN DEFAULT FALSE"),
             ("partner_links", "can_import_students", "BOOLEAN DEFAULT FALSE"),
             ("partner_links", "import_template", "VARCHAR(50)"),
+            ("partner_links", "can_import_documents", "BOOLEAN DEFAULT FALSE"),
             ("applicants", "documents_recipient", "VARCHAR(16)"),
+            ("applicants", "partner_ref", "VARCHAR(50)"),
             ("documents", "shared_with_partner", "BOOLEAN DEFAULT FALSE"),
         ]
         allowed_tables = {t for t, _, _ in new_columns}

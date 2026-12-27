@@ -28,6 +28,7 @@ interface PartnerLink {
   send_onboarding_email?: boolean;
   can_import_students?: boolean;
   import_template?: string;
+  can_import_documents?: boolean;
   notification_emails?: string;
   documents_to_partner?: boolean;
   has_password?: boolean;
@@ -207,11 +208,12 @@ export default function AdminPartnerLinksPage() {
     }
   };
 
-  const togglePermission = async (link: PartnerLink, field: "can_add_students" | "can_edit_students" | "can_add_interview_candidates" | "send_onboarding_email" | "documents_to_partner") => {
+  const togglePermission = async (link: PartnerLink, field: "can_add_students" | "can_edit_students" | "can_add_interview_candidates" | "send_onboarding_email" | "documents_to_partner" | "can_import_documents") => {
     const current = field === "can_add_students" ? link.can_add_students
       : field === "can_edit_students" ? link.can_edit_students
       : field === "can_add_interview_candidates" ? link.can_add_interview_candidates
       : field === "documents_to_partner" ? link.documents_to_partner
+      : field === "can_import_documents" ? link.can_import_documents
       : link.send_onboarding_email;
     const next = !current;
     try {
@@ -521,6 +523,15 @@ export default function AdminPartnerLinksPage() {
                           <option key={t.key} value={t.key}>{t.label}</option>
                         ))}
                       </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer" title="Der Partner kann im Partner-Portal eine ZIP mit Studenten-Unterlagen hochladen. Zuordnung über die Personen-ID (z.B. FJ27-001) im Datei-/Ordnernamen. Nur PDF wird gespeichert.">
+                      <input
+                        type="checkbox"
+                        className="accent-primary-600"
+                        checked={!!link.can_import_documents}
+                        onChange={() => togglePermission(link, "can_import_documents")}
+                      />
+                      Dokument-Import (ZIP)
                     </label>
                     <button
                       type="button"

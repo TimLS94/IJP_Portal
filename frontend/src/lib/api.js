@@ -882,6 +882,22 @@ export const partnerAPI = {
       headers: { ...partnerHeaders(token), 'Content-Type': 'multipart/form-data' },
     });
   },
+  // Dokument-Import (ZIP): Vorschau – speichert nichts
+  docImportPreview: (token, file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return axios.post(`${partnerBase()}/partner/${token}/documents/import/preview`, fd, {
+      headers: { ...partnerHeaders(token), 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  // Dokument-Import (ZIP): Dokumente tatsächlich speichern
+  docImportCommit: (token, file) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return axios.post(`${partnerBase()}/partner/${token}/documents/import/commit`, fd, {
+      headers: { ...partnerHeaders(token), 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };
 
 export default api;

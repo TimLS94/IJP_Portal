@@ -477,14 +477,29 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
     skipped_duplicate = 0
     skipped_error = 0
     failed = 0
+    backfilled_ref = 0   # vorhandene Studenten, deren partner_ref nachgetragen wurde
     created_rows = []
 
     for r in parsed.get("rows", []):
         c = by_number.get(r["row_number"])
         if not c:
             continue
+        ref = (r.get("external_id") or "").strip() or None
         if c["status"] == "duplicate":
             skipped_duplicate += 1
+            # partner_ref (z.B. "FJ27-001") bei schon vorhandenem Studenten
+            # nachtragen, falls noch leer -> Anker für den Dokument-Import.
+            if ref:
+                try:
+                    u = db.query(User).filter(User.email == r["raw_email"]).first()
+                    appl = (db.query(Applicant).filter(Applicant.user_id == u.id).first()
+                            if u else None)
+                    if appl and not (appl.partner_ref or "").strip():
+                        appl.partner_ref = ref[:50]
+                        db.commit()
+                        backfilled_ref += 1
+                except Exception:
+                    db.rollback()
             continue
         if c["status"] == "error":
             skipped_error += 1
@@ -509,6 +524,7 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
                 privacy_accepted_at=_date.today(),
                 portal="ijp",
                 position_types=list(position_types),
+                partner_ref=ref[:50] if ref else None,  # Anker für den Dokument-Import
             )
             # Werte an die Spaltenlängen anpassen (sonst scheitert der Insert in
             # Postgres an zu langen Strings – z.B. "Building X, Apt. Y" als Hausnummer).
@@ -553,5 +569,6 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
         "skipped_duplicate": skipped_duplicate,
         "skipped_error": skipped_error,
         "failed": failed,
+        "backfilled_ref": backfilled_ref,
         "created_rows": created_rows,
     }
