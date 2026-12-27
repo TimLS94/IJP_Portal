@@ -41,6 +41,30 @@ def p_str(v: Any) -> Optional[str]:
     return s or None
 
 
+# Jeden Buchstaben-Lauf (lateinisch + kyrillisch) als "Xxxx" schreiben:
+# erster Buchstabe groß, Rest klein. "SHUREN" -> "Shuren", "ENKH-AMGALAN" ->
+# "Enkh-Amgalan", "ЖАНИБЕК" -> "Жанибек". Bindestriche/Leerzeichen bleiben.
+_WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+
+
+def titlecase_name(s: str) -> str:
+    return _WORD_RE.sub(lambda m: m.group(0)[:1].upper() + m.group(0)[1:].lower(), s)
+
+
+def is_allcaps(s: Optional[str]) -> bool:
+    """True, wenn der Wert Buchstaben enthält und komplett groß geschrieben ist
+    (z.B. roher Excel-Import). Dient als Schutz, nur solche Namen zu normalisieren."""
+    if not s:
+        return False
+    return any(c.isalpha() for c in s) and s == s.upper()
+
+
+def p_name(v: Any) -> Optional[str]:
+    """Wie p_str, aber Namen auf 'nur Anfangsbuchstabe groß' normalisieren."""
+    s = _clean(v)
+    return titlecase_name(s) if s else None
+
+
 def p_int(v: Any) -> Optional[int]:
     s = _clean(v)
     if not s:
@@ -151,8 +175,8 @@ def _norm(h: Any) -> str:
 
 
 MONGOLEI_COLS: list[Col] = [
-    Col("first_name", ["Vorname"], p_str),
-    Col("last_name", ["Nachname"], p_str),
+    Col("first_name", ["Vorname"], p_name),
+    Col("last_name", ["Nachname"], p_name),
     Col("email", ["E-Mail", "Email", "E-Mail-Adresse"], p_str),
     Col("phone", ["Telefon", "Telefonnummer", "Handy"], p_str),
     Col("date_of_birth", ["Geburtsdatum"], p_date),
@@ -478,6 +502,7 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
     skipped_error = 0
     failed = 0
     backfilled_ref = 0   # vorhandene Studenten, deren partner_ref nachgetragen wurde
+    renamed = 0          # vorhandene Studenten, deren GROSS-Namen normalisiert wurden
     created_rows = []
 
     for r in parsed.get("rows", []):
@@ -487,19 +512,31 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
         ref = (r.get("external_id") or "").strip() or None
         if c["status"] == "duplicate":
             skipped_duplicate += 1
-            # partner_ref (z.B. "FJ27-001") bei schon vorhandenem Studenten
-            # nachtragen, falls noch leer -> Anker für den Dokument-Import.
-            if ref:
-                try:
-                    u = db.query(User).filter(User.email == r["raw_email"]).first()
-                    appl = (db.query(Applicant).filter(Applicant.user_id == u.id).first()
-                            if u else None)
-                    if appl and not (appl.partner_ref or "").strip():
+            # Bei schon vorhandenem Studenten nachpflegen: partner_ref (Anker für
+            # den Dokument-Import) ergänzen und GROSS-geschriebene Namen auf
+            # "nur Anfangsbuchstabe groß" korrigieren. Namen nur anfassen, wenn
+            # sie noch komplett groß sind (nicht von Hand bearbeitet).
+            try:
+                u = db.query(User).filter(User.email == r["raw_email"]).first()
+                appl = (db.query(Applicant).filter(Applicant.user_id == u.id).first()
+                        if u else None)
+                if appl:
+                    changed = False
+                    if ref and not (appl.partner_ref or "").strip():
                         appl.partner_ref = ref[:50]
-                        db.commit()
                         backfilled_ref += 1
-                except Exception:
-                    db.rollback()
+                        changed = True
+                    name_fixed = False
+                    for field in ("first_name", "last_name"):
+                        if is_allcaps(getattr(appl, field, None)):
+                            setattr(appl, field, titlecase_name(getattr(appl, field)))
+                            changed = name_fixed = True
+                    if name_fixed:
+                        renamed += 1
+                    if changed:
+                        db.commit()
+            except Exception:
+                db.rollback()
             continue
         if c["status"] == "error":
             skipped_error += 1
@@ -570,5 +607,6 @@ def commit(db: Session, link, parsed: dict, send_email: bool = False) -> dict:
         "skipped_error": skipped_error,
         "failed": failed,
         "backfilled_ref": backfilled_ref,
+        "renamed": renamed,
         "created_rows": created_rows,
     }

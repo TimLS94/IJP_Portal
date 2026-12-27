@@ -43,12 +43,17 @@ class FakeLink:
 
 
 def add_student(ref, source="Mongolei", first="Vorname", last="Nachname"):
-    u = User(email=f"{ref}@test.local", role=UserRole.APPLICANT, is_active=True)
+    global _seq
+    _seq += 1
+    u = User(email=f"stud{_seq}@test.local", role=UserRole.APPLICANT, is_active=True)
     db.add(u); db.flush()
     a = Applicant(user_id=u.id, first_name=first, last_name=last,
                   invite_source=source, partner_ref=ref)
     db.add(a); db.commit(); db.refresh(a)
     return a
+
+
+_seq = 0
 
 
 zip_path = sys.argv[1]
@@ -71,26 +76,31 @@ check(types.get("Passfoto", 0) >= 25, f"Passfoto erkannt ({types.get('Passfoto')
 check(types.get("BA-Erklärung", 0) >= 35, f"BA-Erklärung erkannt ({types.get('BA-Erklärung')})")
 check("Sonstiges: Führerschein" in types, "Führerschein als Sonstiges erkannt")
 
-print("\n[3] classify + Partner-Scoping")
+print("\n[3] classify: ID-Match, Partner-Scoping, Namens-Fallback, mehrdeutige ID")
 a1 = add_student("FJ27-001")
 a2 = add_student("FJ27-002")
 a40 = add_student("FJ27-040")
-a13 = add_student("FJ27-013")
+# Namens-Fallback: KEINE partner_ref, aber Name passt zum Ordner "FJ27-006 MUNKHBOLD NOMUNGEREL"
+a_name = add_student(None, first="Nomungerel", last="Munkhbold")
+# Mehrdeutige ID: zwei Studenten mit gleicher partner_ref FJ27-013, Namen passen NICHT zum Ordner
+add_student("FJ27-013", first="Aaa", last="Bbb")
+add_student("FJ27-013", first="Ccc", last="Ddd")
 # Fremder Partner: gleicher ID-Stil, aber andere invite_source -> darf NICHT matchen
 add_student("FJ27-005", source="AndererPartner")
 
 cl = dis.classify(db, FakeLink(), parsed)
 s = cl["summary"]
 print("   summary:", s)
-check(s["students_matched"] == 4, f"genau 4 Studenten gematcht ({s['students_matched']})")
+check(s["students_matched"] == 4, f"4 Studenten gematcht: a1,a2,a40 per ID + a_name per Name ({s['students_matched']})")
+check(s.get("name_matched", 0) > 0, f"Dateien über Namen zugeordnet ({s.get('name_matched')})")
+name_rows = [r for r in cl["rows"] if r["applicant_id"] == a_name.id]
+check(name_rows and all(r["matched_by"] == "name" for r in name_rows), "FJ27-006 über Namen a_name zugeordnet")
+check("FJ27-013" in cl.get("ambiguous_refs", []), "FJ27-013 ist mehrdeutig -> ambiguous_refs")
+check(all(r["applicant_id"] is None for r in cl["rows"] if r["ref"] == "FJ27-013"),
+      "mehrdeutige FJ27-013 wird NICHT (falsch) zugeordnet")
 check("FJ27-005" in cl["unmatched_refs"], "FJ27-005 (fremder Partner) NICHT gematcht -> unmatched")
-check(s["unmatched"] > 0, "nicht zuordenbare Dateien vorhanden")
 check(s["skipped_nonpdf"] > 0, "Nicht-PDF werden übersprungen")
 check(s["new"] > 0, "neue PDF-Dateien gefunden")
-# Alle Zeilen der 4 gematchten Studenten: new + duplicate + skipped_nonpdf == deren Dateien
-matched_rows = [r for r in cl["rows"] if r["applicant_id"] in {a1.id, a2.id, a40.id, a13.id}]
-check(all(r["status"] in ("new", "duplicate", "skipped_nonpdf") for r in matched_rows),
-      "gematchte Dateien sind new/duplicate/skipped_nonpdf (nie unmatched)")
 new_pdf = [r for r in cl["rows"] if r["status"] == "new"]
 check(all(r["is_pdf"] for r in new_pdf), "nur PDF wird als 'new' eingestuft")
 

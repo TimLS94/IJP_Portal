@@ -14,13 +14,16 @@ interface PreviewRow {
   type_label: string;
   is_pdf: boolean;
   status: Status;
+  matched_by?: string;
 }
 interface Preview {
   summary: {
     total: number; new: number; duplicate: number;
     skipped_nonpdf: number; unmatched: number; students_matched: number;
+    name_matched?: number;
   };
   unmatched_refs: string[];
+  ambiguous_refs?: string[];
   rows: PreviewRow[];
 }
 interface CommitResult {
@@ -37,6 +40,9 @@ const T = {
     previewTitle: "Vorschau",
     newLabel: "neu", dupLabel: "Duplikate", pdfLabel: "kein PDF (übersprungen)", unmLabel: "nicht zuordenbar",
     matched: "zugeordnete Studenten",
+    nameMatch: "über Namen",
+    nameMatchedN: "über Namen zugeordnet",
+    ambiguousIds: "Mehrdeutige IDs (mehrfach vergeben – nicht automatisch zugeordnet)",
     unmatchedRefs: "Nicht zuordenbare IDs (kein Student mit dieser ID)",
     willCreate: "Es werden gespeichert:", create: "Jetzt speichern", creating: "Wird gespeichert …",
     cancel: "Abbrechen", done: "Import abgeschlossen",
@@ -55,6 +61,9 @@ const T = {
     previewTitle: "Preview",
     newLabel: "new", dupLabel: "duplicates", pdfLabel: "not PDF (skipped)", unmLabel: "unmatched",
     matched: "matched students",
+    nameMatch: "by name",
+    nameMatchedN: "matched by name",
+    ambiguousIds: "Ambiguous IDs (used more than once – not matched automatically)",
     unmatchedRefs: "Unmatched IDs (no student with this ID)",
     willCreate: "Will be stored:", create: "Store now", creating: "Storing …",
     cancel: "Cancel", done: "Import finished",
@@ -186,8 +195,16 @@ export default function DocumentImportPanel({
                 <span className="px-3 py-1 rounded-lg bg-gray-100 text-gray-500">{preview.summary.skipped_nonpdf} {t.pdfLabel}</span>
                 <span className="px-3 py-1 rounded-lg bg-red-50 text-red-700">{preview.summary.unmatched} {t.unmLabel}</span>
                 <span className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700">{preview.summary.students_matched} {t.matched}</span>
+                {!!preview.summary.name_matched && preview.summary.name_matched > 0 && (
+                  <span className="px-3 py-1 rounded-lg bg-sky-50 text-sky-700">{preview.summary.name_matched} {t.nameMatchedN}</span>
+                )}
               </div>
 
+              {!!preview.ambiguous_refs?.length && (
+                <p className="text-xs text-amber-700">
+                  {t.ambiguousIds}: {preview.ambiguous_refs.join(", ")}
+                </p>
+              )}
               {preview.unmatched_refs?.length > 0 && (
                 <p className="text-xs text-red-600">
                   {t.unmatchedRefs}: {preview.unmatched_refs.join(", ")}
@@ -209,7 +226,10 @@ export default function DocumentImportPanel({
                     {preview.rows.map((r, i) => (
                       <tr key={i} className="border-t border-gray-100">
                         <td className="px-3 py-1.5 text-gray-400 whitespace-nowrap">{r.ref || "—"}</td>
-                        <td className="px-3 py-1.5">{r.student || "—"}</td>
+                        <td className="px-3 py-1.5">
+                          {r.student || "—"}
+                          {r.matched_by === "name" && <span className="ml-1 text-xs text-sky-600">({t.nameMatch})</span>}
+                        </td>
                         <td className="px-3 py-1.5 text-gray-600 max-w-xs truncate" title={r.filename}>{r.filename}</td>
                         <td className="px-3 py-1.5 text-gray-600">{r.type_label}</td>
                         <td className="px-3 py-1.5">{badge(r.status)}</td>

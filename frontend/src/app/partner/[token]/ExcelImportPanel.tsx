@@ -24,6 +24,7 @@ interface CommitResult {
   skipped_duplicate: number;
   skipped_error: number;
   failed: number;
+  backfilled_ref?: number;
 }
 
 const T = {
@@ -39,11 +40,14 @@ const T = {
     dupLabel: "Duplikate (übersprungen)",
     errLabel: "Fehler (übersprungen)",
     willCreate: "Es werden angelegt:",
+    willBackfill: "Keine neuen Studenten – aber bei vorhandenen wird die ID (Spalte A) nachgetragen, falls sie noch fehlt.",
     create: "Jetzt anlegen",
-    creating: "Wird angelegt …",
+    backfill: "IDs nachtragen",
+    creating: "Wird gespeichert …",
     cancel: "Abbrechen",
     done: "Import abgeschlossen",
     createdN: "angelegt",
+    backfilledN: "IDs nachgetragen",
     dupN: "Duplikate übersprungen",
     errN: "Fehlerzeilen übersprungen",
     failN: "fehlgeschlagen",
@@ -71,11 +75,14 @@ const T = {
     dupLabel: "duplicates (skipped)",
     errLabel: "errors (skipped)",
     willCreate: "Will be created:",
+    willBackfill: "No new students – but the ID (column A) is added to existing ones where missing.",
     create: "Create now",
-    creating: "Creating …",
+    backfill: "Add IDs",
+    creating: "Saving …",
     cancel: "Cancel",
     done: "Import finished",
     createdN: "created",
+    backfilledN: "IDs added",
     dupN: "duplicates skipped",
     errN: "error rows skipped",
     failN: "failed",
@@ -263,9 +270,13 @@ export default function ExcelImportPanel({
                 </table>
               </div>
 
-              {preview.summary.new > 0 ? (
+              {(preview.summary.new > 0 || preview.summary.duplicate > 0) ? (
                 <div className="flex items-center gap-3">
-                  <span className="text-sm text-gray-700">{t.willCreate} <strong>{preview.summary.new}</strong></span>
+                  <span className="text-sm text-gray-700">
+                    {preview.summary.new > 0
+                      ? <>{t.willCreate} <strong>{preview.summary.new}</strong></>
+                      : t.willBackfill}
+                  </span>
                   <button
                     type="button"
                     onClick={doCommit}
@@ -273,7 +284,7 @@ export default function ExcelImportPanel({
                     className="bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center gap-2"
                   >
                     {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
-                    {creating ? t.creating : t.create}
+                    {creating ? t.creating : (preview.summary.new > 0 ? t.create : t.backfill)}
                   </button>
                   <button type="button" onClick={reset} className="text-sm text-gray-500 hover:text-gray-700">{t.cancel}</button>
                 </div>
@@ -290,6 +301,9 @@ export default function ExcelImportPanel({
               </p>
               <div className="flex flex-wrap gap-3 text-sm">
                 <span className="px-3 py-1 rounded-lg bg-green-50 text-green-700 font-medium">{result.created} {t.createdN}</span>
+                {!!result.backfilled_ref && result.backfilled_ref > 0 && (
+                  <span className="px-3 py-1 rounded-lg bg-blue-50 text-blue-700">{result.backfilled_ref} {t.backfilledN}</span>
+                )}
                 <span className="px-3 py-1 rounded-lg bg-amber-50 text-amber-700">{result.skipped_duplicate} {t.dupN}</span>
                 <span className="px-3 py-1 rounded-lg bg-gray-100 text-gray-600">{result.skipped_error} {t.errN}</span>
                 {result.failed > 0 && (

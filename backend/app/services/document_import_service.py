@@ -35,12 +35,20 @@ from app.models.document import Document, DocumentType
 MAX_FILES = 3000
 MAX_TOTAL_UNCOMPRESSED = 500 * 1024 * 1024   # 500 MB entpackt gesamt
 
-# Personen-ID im Pfad, z.B. "FJ27-001". Bewusst etwas allgemein gehalten.
+# Personen-ID im Pfad, z.B. "FJ27-001". Das Präfix (FJ27) = Jahrgang/Saison, ist
+# Teil der ID -> ein Re-Import im Folgejahr (FJ28-...) kollidiert nicht.
 _REF_RE = re.compile(r"[A-Za-z]{2,6}\d{0,4}-\d+")
+# Buchstaben-Läufe (lateinisch + kyrillisch) für den Namens-Fallback
+_WORD_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 
 def _norm_ref(s: str) -> str:
     return re.sub(r"\s+", "", (s or "")).upper()
+
+
+def _name_tokens(s: str) -> frozenset:
+    """Namen in eine reihenfolge-unabhängige Token-Menge zerlegen (klein, ab 2 Zeichen)."""
+    return frozenset(t.lower() for t in _WORD_RE.findall(s or "") if len(t) >= 2)
 
 
 def _decode_name(info: "zipfile.ZipInfo") -> str:
@@ -143,9 +151,12 @@ def parse_zip(file_bytes: bytes) -> dict:
             m = _REF_RE.search(name)
             ref_display = m.group(0) if m else ""
             label = _clean_label(base, ref_display) if ref_display else base.rsplit(".", 1)[0]
+            parts = name.replace("\\", "/").split("/")
+            folder = parts[-2] if len(parts) >= 2 else ""  # Studentenordner (dekodiert)
             entries.append({
                 "path": raw,            # zum Lesen aus der ZIP (Originalname)
                 "filename": base,       # dekodiert (Anzeige + original_name in der DB)
+                "folder": folder,       # für den Namens-Fallback
                 "ref_display": ref_display,
                 "label": label,
                 "is_pdf": _is_pdf_name(base),
@@ -160,27 +171,63 @@ def parse_zip(file_bytes: bytes) -> dict:
 # --------------------------------------------------------------------------
 # Zuordnen / Klassifizieren (Vorschau)
 # --------------------------------------------------------------------------
-def _ref_map(db: Session, link) -> dict[str, Applicant]:
-    """partner_ref -> Applicant, NUR für Studenten dieses Partners."""
-    q = (db.query(Applicant)
-         .filter(Applicant.invite_source == link.partner_source,
-                 Applicant.partner_ref.isnot(None)))
-    out: dict[str, Applicant] = {}
-    for appl in q.all():
-        key = _norm_ref(appl.partner_ref)
-        if key:
-            out[key] = appl
-    return out
+def _partner_applicants(db: Session, link):
+    return db.query(Applicant).filter(Applicant.invite_source == link.partner_source).all()
+
+
+def _ref_map(db: Session, link, applicants=None):
+    """partner_ref -> Applicant (nur Studenten dieses Partners). Kommt dieselbe ID
+    bei mehreren Studenten vor (z.B. im Folgejahr neu vergeben), ist sie mehrdeutig
+    und wird NICHT gematcht (keine Raterei) – stattdessen in 'ambiguous' gemeldet.
+    Rückgabe: (ref->applicant, ambiguous_refs)."""
+    if applicants is None:
+        applicants = _partner_applicants(db, link)
+    seen: dict[str, Applicant] = {}
+    ambiguous: set[str] = set()
+    for appl in applicants:
+        key = _norm_ref(appl.partner_ref or "")
+        if not key:
+            continue
+        if key in seen and seen[key].id != appl.id:
+            ambiguous.add(key)
+        else:
+            seen[key] = appl
+    for k in ambiguous:
+        seen.pop(k, None)
+    return seen, ambiguous
+
+
+def _name_map(db: Session, link, applicants=None) -> dict:
+    """Namens-Token-Menge -> Applicant, für den Fallback ohne ID. Mehrdeutige Namen
+    (mehrere Studenten mit identischem Namen) werden ausgeschlossen, um keine
+    falsche Zuordnung zu erzwingen."""
+    if applicants is None:
+        applicants = _partner_applicants(db, link)
+    seen: dict = {}
+    dup: set = set()
+    for appl in applicants:
+        key = _name_tokens(f"{appl.first_name or ''} {appl.last_name or ''}")
+        if not key:
+            continue
+        if key in seen and seen[key].id != appl.id:
+            dup.add(key)
+        else:
+            seen[key] = appl
+    for k in dup:
+        seen.pop(k, None)
+    return seen
 
 
 def classify(db: Session, link, parsed: dict) -> dict:
     """Ordnet jede Datei einem Status zu:
     'new' | 'duplicate' | 'skipped_nonpdf' | 'unmatched'."""
     entries = parsed.get("entries", [])
-    refs = _ref_map(db, link)
+    applicants = _partner_applicants(db, link)
+    refs, ambiguous_refs = _ref_map(db, link, applicants)
+    names = _name_map(db, link, applicants)
 
     # Vorhandene Dokumente je Student (Typ+Originalname) für Dedup
-    appl_ids = {a.id for a in refs.values()}
+    appl_ids = {a.id for a in applicants}
     existing: set[tuple[int, str]] = set()
     if appl_ids:
         for aid, oname in (db.query(Document.applicant_id, Document.original_name)
@@ -189,8 +236,23 @@ def classify(db: Session, link, parsed: dict) -> dict:
 
     rows = []
     counts = {"new": 0, "duplicate": 0, "skipped_nonpdf": 0, "unmatched": 0}
+    name_matched = 0
     for e in entries:
-        appl = refs.get(_norm_ref(e["ref_display"])) if e["ref_display"] else None
+        key = _norm_ref(e["ref_display"]) if e["ref_display"] else ""
+        appl = refs.get(key) if key else None
+        matched_by = "id" if appl else ""
+
+        # Backup ohne (eindeutige) ID: Namens-Abgleich über den Ordnernamen
+        # (ID entfernt). Nur bei EINDEUTIGEM Namenstreffer – sonst nicht raten.
+        if appl is None:
+            hint = _REF_RE.sub(" ", e.get("folder") or "")
+            tk = _name_tokens(hint)
+            cand = names.get(tk) if tk else None
+            if cand is not None:
+                appl = cand
+                matched_by = "name"
+                name_matched += 1
+
         doc_type, type_label = detect_doc_type(e["label"])
 
         if appl is None:
@@ -209,6 +271,7 @@ def classify(db: Session, link, parsed: dict) -> dict:
             "ref": e["ref_display"],
             "student": (f"{appl.first_name} {appl.last_name}".strip() if appl else ""),
             "applicant_id": appl.id if appl else None,
+            "matched_by": matched_by,
             "doc_type": doc_type.value,
             "type_label": type_label,
             "is_pdf": e["is_pdf"],
@@ -227,8 +290,10 @@ def classify(db: Session, link, parsed: dict) -> dict:
             "skipped_nonpdf": counts["skipped_nonpdf"],
             "unmatched": counts["unmatched"],
             "students_matched": len({r["applicant_id"] for r in rows if r["applicant_id"]}),
+            "name_matched": name_matched,
         },
         "unmatched_refs": unmatched_refs,
+        "ambiguous_refs": sorted(ambiguous_refs),
         "rows": rows,
     }
 
