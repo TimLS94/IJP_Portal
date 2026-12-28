@@ -349,3 +349,49 @@ async def portal_upload_document(
             "uploaded_by_betrieb": True,
         },
     }
+
+
+@router.delete("/students/{request_id}/documents/{document_id}")
+async def portal_delete_document(
+    request_id: int,
+    document_id: int,
+    request: Request,
+    betrieb_id: int = Depends(get_current_betrieb),
+    db: Session = Depends(get_db),
+):
+    """Betrieb löscht eine SELBST hochgeladene Unterlage wieder. Nur eigene
+    Dokumente (uploaded_by_betrieb) von genau diesem Betrieb zugeteilten Studenten,
+    und nur solange der Upload für den Zugang freigegeben ist. Vom IJP freigegebene
+    Dokumente kann der Betrieb NICHT löschen."""
+    from app.core.rate_limiter import check_rate_limit, get_client_ip
+    await check_rate_limit(f"ip:{get_client_ip(request)}", "betrieb_doc_upload",
+                           max_requests=30, window_seconds=60)
+
+    link = db.query(BetriebAccessLink).filter(BetriebAccessLink.betrieb_id == betrieb_id).first()
+    if not link or not link.can_upload_documents:
+        raise HTTPException(status_code=403,
+                            detail="Das Verwalten von Unterlagen ist für diesen Zugang nicht freigegeben.")
+
+    req = (
+        db.query(JobRequest)
+        .filter(JobRequest.id == request_id, JobRequest.assigned_betrieb_id == betrieb_id)
+        .first()
+    )
+    if not req or req.applicant is None:
+        raise HTTPException(status_code=404, detail="Student nicht gefunden")
+
+    doc = (
+        db.query(Document)
+        .filter(
+            Document.id == document_id,
+            Document.applicant_id == req.applicant_id,
+            Document.uploaded_by_betrieb == True,
+        )
+        .first()
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Dokument nicht gefunden")
+
+    from app.services.document_service import DocumentService
+    await DocumentService.delete_file(doc, db)
+    return {"ok": True}

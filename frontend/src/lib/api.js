@@ -737,6 +737,12 @@ export const betriebPortalAPI = {
       body: fd,
     });
   },
+  // Betrieb löscht eine selbst hochgeladene Unterlage wieder.
+  deleteDocument: (requestId, documentId, betriebToken) =>
+    fetch(`${_PORTAL_BASE}/betrieb-portal/students/${requestId}/documents/${documentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${betriebToken}` },
+    }),
 };
 
 // Auth API Erweiterung für Einladungs-Token-Prüfung

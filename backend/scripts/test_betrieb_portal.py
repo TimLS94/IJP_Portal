@@ -262,6 +262,52 @@ async def main():
     except HTTPException as e:
         check(e.status_code == 400, "ohne E-Mail -> 400")
 
+    print("[12] Betrieb löscht eigene Unterlage; IJP-Doc bleibt geschützt")
+    ijp_doc = Document(
+        applicant_id=a1.id, document_type=DocumentType.PASSPORT,
+        file_name="p.pdf", original_name="PASS.pdf", file_path="local/p.pdf",
+        file_size=10, mime_type="application/pdf",
+        shared_with_betrieb=True, uploaded_by_betrieb=False,
+    )
+    db.add(ijp_doc)
+    db.commit()
+    contract = db.query(Document).filter(
+        Document.applicant_id == a1.id,
+        Document.document_type == DocumentType.EMPLOYMENT_CONTRACT,
+    ).first()
+    await bp.portal_delete_document(
+        request_id=req1.id, document_id=contract.id, request=FakeRequest(),
+        betrieb_id=betrieb.id, db=db,
+    )
+    check(db.query(Document).filter(Document.id == contract.id).first() is None, "eigene Unterlage gelöscht")
+    try:
+        await bp.portal_delete_document(
+            request_id=req1.id, document_id=ijp_doc.id, request=FakeRequest(),
+            betrieb_id=betrieb.id, db=db,
+        )
+        check(False, "sollte 404 werfen")
+    except HTTPException as e:
+        check(e.status_code == 404, "IJP-Dokument nicht löschbar (404)")
+    check(db.query(Document).filter(Document.id == ijp_doc.id).first() is not None, "IJP-Dokument bleibt bestehen")
+
+    print("[13] Löschen bei gesperrtem Upload -> 403")
+    housing = db.query(Document).filter(
+        Document.applicant_id == a1.id,
+        Document.document_type == DocumentType.HOUSING_CONFIRMATION,
+    ).first()
+    link.can_upload_documents = False
+    db.commit()
+    try:
+        await bp.portal_delete_document(
+            request_id=req1.id, document_id=housing.id, request=FakeRequest(),
+            betrieb_id=betrieb.id, db=db,
+        )
+        check(False, "sollte 403 werfen")
+    except HTTPException as e:
+        check(e.status_code == 403, "Löschen gesperrt -> 403")
+    link.can_upload_documents = True
+    db.commit()
+
     print(f"\nALLE {ok} CHECKS BESTANDEN ✅")
 
 

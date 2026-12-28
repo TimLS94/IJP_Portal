@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, Fragment } from "react";
 import { useParams } from "next/navigation";
 import { betriebPortalAPI } from "@/lib/api";
 import { getNationalityLabel } from "@/data/nationalities";
-import { Lock, Loader2, FileText, Download, Users, AlertCircle, ShieldCheck, ChevronDown, FileDown, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown, Search, Upload, Building2 } from "lucide-react";
+import { Lock, Loader2, FileText, Download, Users, AlertCircle, ShieldCheck, ChevronDown, FileDown, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown, Search, Upload, Building2, Trash2 } from "lucide-react";
 
 interface PortalDoc { id: number; type: string | null; name: string; size: number | null; uploaded_by_betrieb?: boolean; }
 interface UploadType { value: string; label: string; }
@@ -287,6 +287,26 @@ export default function BetriebPortalPage() {
       alert((e as Error)?.message || "Upload fehlgeschlagen.");
     } finally {
       setUploading(null);
+    }
+  };
+
+  // Betrieb löscht eine selbst hochgeladene Unterlage wieder
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const deleteDoc = async (requestId: number, docId: number, docName: string) => {
+    if (!betriebToken) return;
+    if (!confirm(`„${docName}" wirklich löschen?`)) return;
+    setDeleting(docId);
+    try {
+      const r = await betriebPortalAPI.deleteDocument(requestId, docId, betriebToken);
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(body.detail || "Löschen fehlgeschlagen.");
+      }
+      await loadData(betriebToken);
+    } catch (e: unknown) {
+      alert((e as Error)?.message || "Löschen fehlgeschlagen.");
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -589,20 +609,34 @@ export default function BetriebPortalPage() {
                                 ) : (
                                   <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg bg-white">
                                     {s.documents.map((d) => (
-                                      <button
+                                      <div
                                         key={d.id}
-                                        onClick={(e) => { e.stopPropagation(); openDoc(d.id); }}
-                                        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-primary-50 transition"
+                                        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-primary-50 transition"
                                       >
-                                        <FileText className="h-4 w-4 text-gray-400 shrink-0" />
-                                        <span className="truncate flex-1">{d.name}</span>
+                                        <button
+                                          onClick={(e) => { e.stopPropagation(); openDoc(d.id); }}
+                                          className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                                        >
+                                          <FileText className="h-4 w-4 text-gray-400 shrink-0" />
+                                          <span className="truncate flex-1">{d.name}</span>
+                                          <Download className="h-4 w-4 text-gray-400 shrink-0" />
+                                        </button>
                                         {d.uploaded_by_betrieb && (
-                                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 inline-flex items-center gap-1">
-                                            <Building2 className="h-3 w-3" /> von Ihnen
-                                          </span>
+                                          <>
+                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 inline-flex items-center gap-1">
+                                              <Building2 className="h-3 w-3" /> von Ihnen
+                                            </span>
+                                            <button
+                                              onClick={(e) => { e.stopPropagation(); deleteDoc(s.request_id, d.id, d.name); }}
+                                              disabled={deleting === d.id}
+                                              title="Löschen"
+                                              className="shrink-0 p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition disabled:opacity-50"
+                                            >
+                                              {deleting === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                            </button>
+                                          </>
                                         )}
-                                        <Download className="h-4 w-4 text-gray-400 shrink-0" />
-                                      </button>
+                                      </div>
                                     ))}
                                   </div>
                                 )}
