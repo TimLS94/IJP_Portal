@@ -394,14 +394,17 @@ export default function BetriebPortalPage() {
                   className="text-sm border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 bg-white w-44 focus:ring-2 focus:ring-primary-500 outline-none"
                 />
               </div>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="text-sm border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-primary-500 outline-none"
-              >
-                <option value="">Alle Status</option>
-                {statusOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
+              <div className="relative">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="appearance-none text-sm border border-gray-200 rounded-lg pl-2.5 pr-8 py-1.5 bg-white cursor-pointer focus:ring-2 focus:ring-primary-500 outline-none"
+                >
+                  <option value="">Alle Status</option>
+                  {statusOptions.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+                <ChevronDown className="h-4 w-4 text-gray-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
               <button
                 onClick={() => setExpanded(expanded.size > 0 ? new Set() : new Set(students.map((s) => s.request_id)))}
                 className="text-sm px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700"
