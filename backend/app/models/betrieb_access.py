@@ -35,6 +35,16 @@ class BetriebAccessLink(Base):
     # Link aktiv/deaktiviert (Admin kann jederzeit sperren)
     is_active = Column(Boolean, default=True, nullable=False)
 
+    # E-Mail-Adresse des Betriebs, an die der Admin manuell Status-Updates schickt.
+    notify_email = Column(String(255), nullable=True)
+
+    # Darf der Betrieb im Portal pro Student Unterlagen hochladen
+    # (Arbeitsvertrag, Wohnungsbestätigung)? Standardmäßig aus.
+    can_upload_documents = Column(Boolean, default=False, server_default="false", nullable=False)
+
+    # Wann wurde zuletzt ein Status-Update per Mail verschickt (für „geänderte Unterlagen seit …").
+    last_status_email_at = Column(DateTime(timezone=True), nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=utc_now)
     last_accessed_at = Column(DateTime(timezone=True), nullable=True)
 

@@ -7,7 +7,7 @@ Status und die vom Admin freigegebenen Dokumente. Kein Nutzer-Account.
 """
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Request, UploadFile, File, Form
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -18,8 +18,14 @@ from app.core.rate_limiter import rate_limit_login
 from app.models.betrieb_access import BetriebAccessLink
 from app.models.ijp import IJPBetrieb
 from app.models.job_request import JobRequest, JOB_REQUEST_STATUS_LABELS
-from app.models.document import Document
+from app.models.document import Document, DocumentType
 from app.services.storage_service import storage_service
+
+# Dokumenttypen, die ein Betrieb über das Portal hochladen darf (nur diese!).
+BETRIEB_UPLOAD_TYPES = {
+    DocumentType.EMPLOYMENT_CONTRACT: "Arbeitsvertrag",
+    DocumentType.HOUSING_CONFIRMATION: "Wohnungsbestätigung",
+}
 
 router = APIRouter(prefix="/betrieb-portal", tags=["betrieb-portal"])
 
@@ -107,6 +113,7 @@ def _student_entry(req: JobRequest, db: Session) -> dict:
                 "type": d.document_type.value if d.document_type else None,
                 "name": d.original_name,
                 "size": d.file_size,
+                "uploaded_by_betrieb": bool(d.uploaded_by_betrieb),
             }
             for d in docs
         ],
@@ -118,8 +125,10 @@ def portal_me(
     betrieb_id: int = Depends(get_current_betrieb),
     db: Session = Depends(get_db),
 ):
-    """Read-only-Übersicht: zugeteilte Studenten + Status + freigegebene Dokumente."""
+    """Übersicht: zugeteilte Studenten + Status + freigegebene Dokumente.
+    Zusätzlich: ob der Betrieb Unterlagen hochladen darf."""
     betrieb = db.query(IJPBetrieb).filter(IJPBetrieb.id == betrieb_id).first()
+    link = db.query(BetriebAccessLink).filter(BetriebAccessLink.betrieb_id == betrieb_id).first()
     reqs = (
         db.query(JobRequest)
         .filter(JobRequest.assigned_betrieb_id == betrieb_id)
@@ -128,6 +137,11 @@ def portal_me(
     )
     return {
         "betrieb_name": betrieb.name if betrieb else None,
+        "can_upload_documents": bool(link.can_upload_documents) if link else False,
+        "upload_types": [
+            {"value": dt.value, "label": label}
+            for dt, label in BETRIEB_UPLOAD_TYPES.items()
+        ],
         "students": [_student_entry(r, db) for r in reqs if r.applicant is not None],
     }
 
@@ -233,3 +247,105 @@ async def portal_download_all(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{safe}_dokumente.zip"'},
     )
+
+
+@router.post("/students/{request_id}/documents")
+async def portal_upload_document(
+    request_id: int,
+    request: Request,
+    document_type: str = Form(...),
+    file: UploadFile = File(...),
+    betrieb_id: int = Depends(get_current_betrieb),
+    db: Session = Depends(get_db),
+):
+    """Betrieb lädt pro Student eine Unterlage hoch (nur Arbeitsvertrag oder
+    Wohnungsbestätigung, nur PDF). Nur erlaubt, wenn der Admin den Upload für
+    diesen Zugang freigegeben hat und der Student genau diesem Betrieb zugeteilt ist."""
+    from app.core.rate_limiter import check_rate_limit, get_client_ip
+    await check_rate_limit(f"ip:{get_client_ip(request)}", "betrieb_doc_upload",
+                           max_requests=30, window_seconds=60)
+
+    # Upload für diesen Zugang freigeschaltet?
+    link = db.query(BetriebAccessLink).filter(BetriebAccessLink.betrieb_id == betrieb_id).first()
+    if not link or not link.can_upload_documents:
+        raise HTTPException(status_code=403,
+                            detail="Das Hochladen von Unterlagen ist für diesen Zugang nicht freigegeben.")
+
+    # Nur die beiden erlaubten Typen
+    try:
+        dt = DocumentType(document_type)
+    except ValueError:
+        dt = None
+    if dt not in BETRIEB_UPLOAD_TYPES:
+        raise HTTPException(status_code=400, detail="Ungültiger Dokumenttyp.")
+
+    # Student muss genau diesem Betrieb zugeteilt sein
+    req = (
+        db.query(JobRequest)
+        .filter(JobRequest.id == request_id, JobRequest.assigned_betrieb_id == betrieb_id)
+        .first()
+    )
+    if not req or req.applicant is None:
+        raise HTTPException(status_code=404, detail="Student nicht gefunden")
+    applicant_id = req.applicant_id
+
+    name = (file.filename or "").lower()
+    if not name.endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Bitte eine PDF-Datei hochladen.")
+    content = await file.read()
+
+    # Vorhandene, vom Betrieb hochgeladene Version desselben Typs merken (Replace-Semantik):
+    # pro Student soll es nur EINEN Arbeitsvertrag / EINE Wohnungsbestätigung geben.
+    old_versions = (
+        db.query(Document)
+        .filter(
+            Document.applicant_id == applicant_id,
+            Document.document_type == dt,
+            Document.uploaded_by_betrieb == True,
+        )
+        .all()
+    )
+
+    from app.services.document_service import DocumentService
+    doc = await DocumentService.save_bytes(
+        file_content=content,
+        original_name=file.filename or f"{dt.value}.pdf",
+        applicant_id=applicant_id,
+        document_type=dt,
+        description=f"Vom Betrieb hochgeladen: {BETRIEB_UPLOAD_TYPES[dt]}",
+        db=db,
+    )
+    # Für den Betrieb sichtbar machen, Herkunft markieren. Bewusst NICHT an Partner.
+    doc.shared_with_betrieb = True
+    doc.uploaded_by_betrieb = True
+    db.commit()
+
+    # Alte Version(en) erst nach erfolgreichem Speichern entfernen.
+    for old in old_versions:
+        try:
+            await DocumentService.delete_file(old, db)
+        except Exception:
+            pass
+
+    try:
+        from app.services.alert_service import notify_text
+        a = req.applicant
+        bname = link and getattr(link, "betrieb", None) and link.betrieb.name
+        notify_text(
+            "betrieb_upload",
+            f"🏢 Betrieb {bname or ('#' + str(betrieb_id))} hat „{BETRIEB_UPLOAD_TYPES[dt]}“ "
+            f"für {a.first_name} {a.last_name} hochgeladen.",
+        )
+    except Exception:
+        pass
+
+    return {
+        "ok": True,
+        "document": {
+            "id": doc.id,
+            "type": dt.value,
+            "name": doc.original_name,
+            "size": doc.file_size,
+            "uploaded_by_betrieb": True,
+        },
+    }

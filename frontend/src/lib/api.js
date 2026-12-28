@@ -681,6 +681,8 @@ export const betriebAccessAPI = {
   update: (betriebId, data) => api.patch(`/ijp/betriebe/${betriebId}/access`, data),
   remove: (betriebId) => api.delete(`/ijp/betriebe/${betriebId}/access`),
   getStudents: (betriebId) => api.get(`/ijp/betriebe/${betriebId}/students`),
+  // Manuell ein gesammeltes Status-Update an die hinterlegte Betrieb-E-Mail senden
+  sendStatusUpdate: (betriebId) => api.post(`/ijp/betriebe/${betriebId}/access/send-status-update`),
   setDocShare: (documentId, shared) =>
     api.patch(`/ijp/documents/${documentId}/share`, { shared_with_betrieb: shared }),
   // Bestehendes Dokument nachträglich „an den Partner" freigeben / sperren
@@ -724,6 +726,17 @@ export const betriebPortalAPI = {
     fetch(`${_PORTAL_BASE}/betrieb-portal/students/${requestId}/documents.zip`, {
       headers: { Authorization: `Bearer ${betriebToken}` },
     }),
+  // Betrieb lädt pro Student eine Unterlage hoch (Arbeitsvertrag/Wohnungsbestätigung, nur PDF).
+  uploadDocument: (requestId, documentType, file, betriebToken) => {
+    const fd = new FormData();
+    fd.append('document_type', documentType);
+    fd.append('file', file);
+    return fetch(`${_PORTAL_BASE}/betrieb-portal/students/${requestId}/documents`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${betriebToken}` },
+      body: fd,
+    });
+  },
 };
 
 // Auth API Erweiterung für Einladungs-Token-Prüfung

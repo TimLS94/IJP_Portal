@@ -4,9 +4,10 @@ import { useState, useEffect, useCallback, Fragment } from "react";
 import { useParams } from "next/navigation";
 import { betriebPortalAPI } from "@/lib/api";
 import { getNationalityLabel } from "@/data/nationalities";
-import { Lock, Loader2, FileText, Download, Users, AlertCircle, ShieldCheck, ChevronDown, FileDown, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown, Search } from "lucide-react";
+import { Lock, Loader2, FileText, Download, Users, AlertCircle, ShieldCheck, ChevronDown, FileDown, FileSpreadsheet, ArrowUp, ArrowDown, ArrowUpDown, Search, Upload, Building2 } from "lucide-react";
 
-interface PortalDoc { id: number; type: string | null; name: string; size: number | null; }
+interface PortalDoc { id: number; type: string | null; name: string; size: number | null; uploaded_by_betrieb?: boolean; }
+interface UploadType { value: string; label: string; }
 interface Student {
   request_id: number;
   name: string;
@@ -54,17 +55,60 @@ function ageFrom(iso: string | null): number | null {
   if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
   return age >= 0 && age < 120 ? age : null;
 }
-interface PortalData { betrieb_name: string | null; students: Student[]; }
+interface PortalData {
+  betrieb_name: string | null;
+  students: Student[];
+  can_upload_documents?: boolean;
+  upload_types?: UploadType[];
+}
+
+// Jede Pipeline-Phase bekommt eine eigene Farbe, damit Status auf einen Blick
+// unterscheidbar sind (nicht alles blau). Unbekannte Status fallen auf Grau zurück.
+const STATUS_COLORS: Record<string, string> = {
+  // Eingang / Prüfung – neutral
+  pending: "bg-slate-100 text-slate-700 border-slate-200",
+  ijp_review: "bg-slate-100 text-slate-700 border-slate-200",
+  // Freigegeben / in Vermittlung – indigo
+  ijp_approved: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  searching: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  matched: "bg-indigo-100 text-indigo-800 border-indigo-200",
+  // Beim Betrieb / Gespräch – amber
+  sent_to_company: "bg-amber-100 text-amber-800 border-amber-200",
+  company_review: "bg-amber-100 text-amber-800 border-amber-200",
+  interview_scheduled: "bg-amber-100 text-amber-800 border-amber-200",
+  interview_done: "bg-amber-100 text-amber-800 border-amber-200",
+  // Zusage / Vertrag – teal
+  accepted: "bg-teal-100 text-teal-800 border-teal-200",
+  contract_sent: "bg-teal-100 text-teal-800 border-teal-200",
+  contract_signed: "bg-teal-100 text-teal-800 border-teal-200",
+  // Behörden-Vorgänge laufen (beantragt/eingereicht) – sky
+  work_permit_requested: "bg-sky-100 text-sky-800 border-sky-200",
+  embassy_appointment_requested: "bg-sky-100 text-sky-800 border-sky-200",
+  zav_requested: "bg-sky-100 text-sky-800 border-sky-200",
+  documents_in_germany: "bg-sky-100 text-sky-800 border-sky-200",
+  // Behörden-Meilenstein erreicht – violet
+  work_permit_received: "bg-violet-100 text-violet-800 border-violet-200",
+  embassy_appointment_received: "bg-violet-100 text-violet-800 border-violet-200",
+  zav_completed: "bg-violet-100 text-violet-800 border-violet-200",
+  visa_received: "bg-violet-100 text-violet-800 border-violet-200",
+  travel_dates_set: "bg-violet-100 text-violet-800 border-violet-200",
+  // Erfolgreich abgeschlossen – grün
+  placed: "bg-green-100 text-green-800 border-green-200",
+  arrived: "bg-green-100 text-green-800 border-green-200",
+  completed: "bg-green-100 text-green-800 border-green-200",
+  // Pausiert – orange
+  on_hold: "bg-orange-100 text-orange-700 border-orange-200",
+  // Abgelehnt / abgebrochen – rot
+  rejected: "bg-red-100 text-red-700 border-red-200",
+  ijp_rejected: "bg-red-100 text-red-700 border-red-200",
+  work_permit_rejected: "bg-red-100 text-red-700 border-red-200",
+  cancelled: "bg-red-100 text-red-700 border-red-200",
+  withdrawn: "bg-red-100 text-red-700 border-red-200",
+};
 
 function statusPill(status: string | null): string {
   const s = (status || "").toLowerCase();
-  if (["placed", "accepted", "contract_signed", "completed", "arrived", "visa_received"].includes(s))
-    return "bg-green-100 text-green-800 border-green-200";
-  if (["rejected", "ijp_rejected", "cancelled", "work_permit_rejected"].includes(s))
-    return "bg-red-100 text-red-700 border-red-200";
-  if (s === "on_hold")
-    return "bg-orange-100 text-orange-700 border-orange-200";
-  return "bg-blue-100 text-blue-800 border-blue-200";
+  return STATUS_COLORS[s] || "bg-gray-100 text-gray-700 border-gray-200";
 }
 
 // Pipeline-Reihenfolge für die Status-Sortierung (unbekannte ans Ende).
@@ -222,6 +266,27 @@ export default function BetriebPortalPage() {
       alert("Download fehlgeschlagen.");
     } finally {
       setZipLoading((prev) => { const n = new Set(prev); n.delete(s.request_id); return n; });
+    }
+  };
+
+  // Betrieb lädt pro Student eine Unterlage hoch (Arbeitsvertrag/Wohnungsbestätigung)
+  const [uploading, setUploading] = useState<string | null>(null); // `${request_id}:${type}`
+  const uploadDoc = async (requestId: number, documentType: string, file: File) => {
+    if (!betriebToken) return;
+    if (!file.name.toLowerCase().endsWith(".pdf")) { alert("Bitte eine PDF-Datei hochladen."); return; }
+    const key = `${requestId}:${documentType}`;
+    setUploading(key);
+    try {
+      const r = await betriebPortalAPI.uploadDocument(requestId, documentType, file, betriebToken);
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({}));
+        throw new Error(body.detail || "Upload fehlgeschlagen.");
+      }
+      await loadData(betriebToken);
+    } catch (e: unknown) {
+      alert((e as Error)?.message || "Upload fehlgeschlagen.");
+    } finally {
+      setUploading(null);
     }
   };
 
@@ -531,9 +596,53 @@ export default function BetriebPortalPage() {
                                       >
                                         <FileText className="h-4 w-4 text-gray-400 shrink-0" />
                                         <span className="truncate flex-1">{d.name}</span>
+                                        {d.uploaded_by_betrieb && (
+                                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 inline-flex items-center gap-1">
+                                            <Building2 className="h-3 w-3" /> von Ihnen
+                                          </span>
+                                        )}
                                         <Download className="h-4 w-4 text-gray-400 shrink-0" />
                                       </button>
                                     ))}
+                                  </div>
+                                )}
+
+                                {/* Upload: nur wenn der Admin es für diesen Betrieb freigegeben hat */}
+                                {data?.can_upload_documents && (
+                                  <div className="mt-3 border-t border-gray-100 pt-3">
+                                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                                      <Upload className="h-3.5 w-3.5" /> Unterlagen hochladen
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                      {(data.upload_types || []).map((ut) => {
+                                        const key = `${s.request_id}:${ut.value}`;
+                                        const busy = uploading === key;
+                                        const done = s.documents.some((d) => d.uploaded_by_betrieb && d.type === ut.value);
+                                        return (
+                                          <label
+                                            key={ut.value}
+                                            onClick={(e) => e.stopPropagation()}
+                                            className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition text-gray-700 ${busy ? "opacity-60 cursor-wait border-gray-200 bg-white" : "cursor-pointer border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50"}`}
+                                          >
+                                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 text-gray-400" />}
+                                            {done ? `${ut.label} ersetzen` : ut.label}
+                                            <input
+                                              type="file"
+                                              accept="application/pdf,.pdf"
+                                              className="hidden"
+                                              disabled={busy}
+                                              onClick={(e) => e.stopPropagation()}
+                                              onChange={(e) => {
+                                                const f = e.target.files?.[0];
+                                                if (f) uploadDoc(s.request_id, ut.value, f);
+                                                e.target.value = "";
+                                              }}
+                                            />
+                                          </label>
+                                        );
+                                      })}
+                                    </div>
+                                    <p className="mt-1.5 text-[11px] text-gray-400">Nur PDF. Pro Kandidat je ein Arbeitsvertrag und eine Wohnungsbestätigung.</p>
                                   </div>
                                 )}
                               </div>

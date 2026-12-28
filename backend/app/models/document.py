@@ -28,7 +28,11 @@ class DocumentType(str, enum.Enum):
     
     # Anschreiben
     COVER_LETTER = "cover_letter"               # Anschreiben/Motivationsschreiben
-    
+
+    # Vom Arbeitgeber/Betrieb hochgeladene Unterlagen
+    EMPLOYMENT_CONTRACT = "employment_contract" # Arbeitsvertrag
+    HOUSING_CONFIRMATION = "housing_confirmation" # Wohnungsbestätigung
+
     # Sonstige
     OTHER = "other"                             # Sonstiges
 
@@ -153,6 +157,10 @@ class Document(Base):
     shared_with_betrieb = Column(Boolean, default=False, nullable=False)
     # Von IJP bewusst „an den Partner" geschickt – im Partner-Portal zum Download sichtbar.
     shared_with_partner = Column(Boolean, default=False, nullable=False)
+    # Vom Betrieb selbst über das Betrieb-Portal hochgeladen (z.B. Arbeitsvertrag,
+    # Wohnungsbestätigung). Markiert die Herkunft; solche Dokumente sind automatisch
+    # für den Betrieb sichtbar (shared_with_betrieb=True), aber NICHT für Partner.
+    uploaded_by_betrieb = Column(Boolean, default=False, server_default="false", nullable=False)
 
     # Timestamps
     uploaded_at = Column(DateTime(timezone=True), default=utc_now)

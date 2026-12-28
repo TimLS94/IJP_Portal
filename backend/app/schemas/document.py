@@ -54,6 +54,9 @@ DOCUMENT_TYPE_LABELS = {
     DocumentType.SCHOOL_CERT: "Schulzeugnis",
     DocumentType.WORK_REFERENCE: "Arbeitszeugnis",
     DocumentType.VISA: "Visum / Aufenthaltstitel",
+    DocumentType.EMPLOYMENT_CONTRACT: "Arbeitsvertrag",
+    DocumentType.HOUSING_CONFIRMATION: "Wohnungsbestätigung",
+    DocumentType.COVER_LETTER: "Anschreiben",
     DocumentType.OTHER: "Sonstiges",
 }
 

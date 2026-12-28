@@ -381,8 +381,10 @@ def delete_betrieb(betrieb_id: int, db: Session = Depends(get_db), current_user:
 # ── Betrieb-Portal-Zugang (passwortgeschützter Link) ──────────────────────────
 
 class BetriebAccessSet(BaseModel):
-    password: Optional[str] = None      # neues Passwort setzen
-    is_active: Optional[bool] = None    # aktivieren/sperren
+    password: Optional[str] = None               # neues Passwort setzen
+    is_active: Optional[bool] = None             # aktivieren/sperren
+    notify_email: Optional[str] = None           # E-Mail für Status-Updates
+    can_upload_documents: Optional[bool] = None  # Betrieb darf Unterlagen hochladen
 
 
 def _portal_url(token: str) -> str:
@@ -400,6 +402,9 @@ def _access_payload(link: Optional[BetriebAccessLink], betrieb_id: int) -> dict:
         "url": _portal_url(link.token),
         "is_active": link.is_active,
         "last_accessed_at": link.last_accessed_at.isoformat() if link.last_accessed_at else None,
+        "notify_email": link.notify_email,
+        "can_upload_documents": bool(link.can_upload_documents),
+        "last_status_email_at": link.last_status_email_at.isoformat() if link.last_status_email_at else None,
     }
 
 
@@ -436,14 +441,23 @@ def create_or_reset_betrieb_access(betrieb_id: int, data: BetriebAccessSet, db: 
             link.password_hash = get_password_hash(data.password)
         if data.is_active is not None:
             link.is_active = data.is_active
+    _apply_access_settings(link, data)
     db.commit()
     db.refresh(link)
     return _access_payload(link, betrieb_id)
 
 
+def _apply_access_settings(link: BetriebAccessLink, data: "BetriebAccessSet") -> None:
+    """Gemeinsame, optionale Einstellungen (E-Mail, Upload-Freigabe) übernehmen."""
+    if data.notify_email is not None:
+        link.notify_email = (data.notify_email or "").strip() or None
+    if data.can_upload_documents is not None:
+        link.can_upload_documents = data.can_upload_documents
+
+
 @router.patch("/betriebe/{betrieb_id}/access")
 def update_betrieb_access(betrieb_id: int, data: BetriebAccessSet, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
-    """Passwort ändern und/oder aktivieren/sperren (Token bleibt)."""
+    """Passwort ändern, aktivieren/sperren, E-Mail/Upload-Freigabe setzen (Token bleibt)."""
     link = db.query(BetriebAccessLink).filter(BetriebAccessLink.betrieb_id == betrieb_id).first()
     if not link:
         raise HTTPException(status_code=404, detail="Zugang nicht gefunden")
@@ -451,9 +465,85 @@ def update_betrieb_access(betrieb_id: int, data: BetriebAccessSet, db: Session =
         link.password_hash = get_password_hash(data.password)
     if data.is_active is not None:
         link.is_active = data.is_active
+    _apply_access_settings(link, data)
     db.commit()
     db.refresh(link)
     return _access_payload(link, betrieb_id)
+
+
+@router.post("/betriebe/{betrieb_id}/access/send-status-update")
+def send_betrieb_status_update(betrieb_id: int, db: Session = Depends(get_db), current_user: User = Depends(_require_admin)):
+    """Schickt dem Betrieb manuell ein gesammeltes Status-Update per E-Mail:
+    pro zugeteiltem Student der aktuelle Status + seit dem letzten Versand neu
+    hinzugekommene freigegebene Unterlagen. Setzt danach den Zeitstempel."""
+    from app.schemas.document import DOCUMENT_TYPE_LABELS
+    from app.services.email_service import email_service
+
+    link = db.query(BetriebAccessLink).filter(BetriebAccessLink.betrieb_id == betrieb_id).first()
+    if not link:
+        raise HTTPException(status_code=404, detail="Zugang nicht gefunden")
+    if not link.notify_email:
+        raise HTTPException(status_code=400, detail="Für diesen Betrieb ist keine E-Mail-Adresse hinterlegt.")
+
+    betrieb = db.query(IJPBetrieb).filter(IJPBetrieb.id == betrieb_id).first()
+    since = link.last_status_email_at
+    reqs = (
+        db.query(JobRequest)
+        .filter(JobRequest.assigned_betrieb_id == betrieb_id)
+        .order_by(JobRequest.created_at.desc())
+        .all()
+    )
+
+    students = []
+    total_new_docs = 0
+    for req in reqs:
+        a = req.applicant
+        if a is None:
+            continue
+        status_val = req.public_status or req.status
+        docs = (
+            db.query(Document)
+            .filter(Document.applicant_id == a.id, Document.shared_with_betrieb == True)
+            .all()
+        )
+        new_docs = []
+        for d in docs:
+            if since is None or (d.uploaded_at and d.uploaded_at > since):
+                new_docs.append(
+                    DOCUMENT_TYPE_LABELS.get(
+                        d.document_type, d.document_type.value if d.document_type else "Dokument"
+                    )
+                )
+        total_new_docs += len(new_docs)
+        students.append({
+            "name": f"{a.first_name} {a.last_name}".strip(),
+            "status_label": JOB_REQUEST_STATUS_LABELS.get(
+                status_val, status_val.value if status_val else "—"
+            ),
+            "new_docs": new_docs,
+            "doc_count": len(docs),
+        })
+
+    if not students:
+        raise HTTPException(status_code=400, detail="Diesem Betrieb sind keine Studenten zugeteilt.")
+
+    ok = email_service.send_betrieb_status_update(
+        to_email=link.notify_email,
+        betrieb_name=betrieb.name if betrieb else "",
+        students=students,
+        since=since,
+    )
+    if not ok:
+        raise HTTPException(status_code=502, detail="E-Mail konnte nicht versendet werden.")
+
+    link.last_status_email_at = datetime.utcnow()
+    db.commit()
+    return {
+        "ok": True,
+        "sent_to": link.notify_email,
+        "student_count": len(students),
+        "new_documents": total_new_docs,
+    }
 
 
 @router.delete("/betriebe/{betrieb_id}/access", status_code=204)

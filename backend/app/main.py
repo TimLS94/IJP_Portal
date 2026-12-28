@@ -212,6 +212,10 @@ def ensure_external_job_columns():
             ("applicants", "documents_recipient", "VARCHAR(16)"),
             ("applicants", "partner_ref", "VARCHAR(50)"),
             ("documents", "shared_with_partner", "BOOLEAN DEFAULT FALSE"),
+            ("documents", "uploaded_by_betrieb", "BOOLEAN DEFAULT FALSE"),
+            ("betrieb_access_links", "notify_email", "VARCHAR(255)"),
+            ("betrieb_access_links", "can_upload_documents", "BOOLEAN DEFAULT FALSE"),
+            ("betrieb_access_links", "last_status_email_at", "TIMESTAMP"),
         ]
         allowed_tables = {t for t, _, _ in new_columns}
         allowed_cols = {c for _, c, _ in new_columns}

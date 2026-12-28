@@ -780,6 +780,66 @@ class EmailService:
         return self.send_email(to_email, subject, html_content, email_type="other")
 
     @_safe_email_call
+    def send_betrieb_status_update(self, to_email: str, betrieb_name: str,
+                                   students: list, since=None) -> bool:
+        """Gesammeltes Status-Update an einen Betrieb: pro Student aktueller Status
+        + seit dem letzten Versand neu hinzugekommene Unterlagen (grün markiert)."""
+        import html as _html
+        rows = []
+        for s in students:
+            name = _html.escape(str(s.get("name") or ""))
+            status_label = _html.escape(str(s.get("status_label") or "—"))
+            new_docs = s.get("new_docs") or []
+            if new_docs:
+                docs_html = ", ".join(_html.escape(str(d)) for d in new_docs)
+                docs_cell = f'<span style="color:#047857;font-weight:600;">+ {docs_html}</span>'
+            else:
+                docs_cell = '<span style="color:#9ca3af;">–</span>'
+            rows.append(
+                '<tr>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{name}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{status_label}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{docs_cell}</td>'
+                '</tr>'
+            )
+        rows_html = "".join(rows)
+        since_note = ""
+        if since:
+            try:
+                since_note = (
+                    '<p style="color:#6b7280;font-size:13px;">Grün markierte Unterlagen sind '
+                    f'seit dem letzten Update ({since.strftime("%d.%m.%Y")}) neu hinzugekommen.</p>'
+                )
+            except Exception:
+                since_note = ""
+        safe_name = _html.escape(betrieb_name or "")
+        subject = f"Status-Update Ihrer Kandidaten – {betrieb_name}" if betrieb_name else "Status-Update Ihrer Kandidaten"
+        html_content = f"""
+        <html><body style="font-family: Arial, sans-serif; max-width: 640px; margin: 0 auto;">
+            <div style="background:#2563eb;color:#fff;padding:20px;text-align:center;border-radius:10px 10px 0 0;">
+                <h1 style="margin:0;font-size:20px;">Status-Update Ihrer Kandidaten</h1>
+            </div>
+            <div style="padding:28px;background:#f9fafb;">
+                <p>Guten Tag{(' – ' + safe_name) if safe_name else ''},</p>
+                <p>hier der aktuelle Stand Ihrer vermittelten Kandidaten:</p>
+                <table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #eef0f2;border-radius:8px;overflow:hidden;font-size:14px;">
+                    <thead>
+                        <tr style="background:#f3f4f6;text-align:left;">
+                            <th style="padding:10px 12px;">Kandidat</th>
+                            <th style="padding:10px 12px;">Status</th>
+                            <th style="padding:10px 12px;">Neue Unterlagen</th>
+                        </tr>
+                    </thead>
+                    <tbody>{rows_html}</tbody>
+                </table>
+                {since_note}
+                <p style="margin-top:24px;">Mit freundlichen Grüßen,<br><strong>Ihr IJP-Team</strong></p>
+            </div>
+        </body></html>
+        """
+        return self.send_email(to_email, subject, html_content, email_type="betrieb_status_update")
+
+    @_safe_email_call
     def send_rejection_email(
         self, to_email: str, applicant_name: str, job_title: str, 
         company_name: str, custom_subject: str = None, custom_text: str = None,
