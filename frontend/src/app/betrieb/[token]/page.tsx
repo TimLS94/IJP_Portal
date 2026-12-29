@@ -85,6 +85,7 @@ const STATUS_COLORS: Record<string, string> = {
   work_permit_requested: "bg-sky-100 text-sky-800 border-sky-200",
   embassy_appointment_requested: "bg-sky-100 text-sky-800 border-sky-200",
   zav_requested: "bg-sky-100 text-sky-800 border-sky-200",
+  zav_info_pending: "bg-amber-100 text-amber-800 border-amber-200",
   documents_in_germany: "bg-sky-100 text-sky-800 border-sky-200",
   // Behörden-Meilenstein erreicht – violet
   work_permit_received: "bg-violet-100 text-violet-800 border-violet-200",
@@ -120,7 +121,7 @@ const STATUS_ORDER = [
   "work_permit_requested", "work_permit_received", "work_permit_rejected",
   "embassy_appointment_requested", "embassy_appointment_received",
   "visa_received", "travel_dates_set",
-  "documents_in_germany", "zav_requested", "zav_completed", "arrived",
+  "documents_in_germany", "zav_requested", "zav_info_pending", "zav_completed", "arrived",
   "placed", "completed", "on_hold", "cancelled", "withdrawn",
 ];
 function statusRank(s: string | null): number {

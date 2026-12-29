@@ -120,8 +120,8 @@ export default function AdminJobRequests() {
   const [sourceEdit, setSourceEdit] = useState('');
   const [savingSource, setSavingSource] = useState(false);
 
-  // Arbeitgeber-Zuteilung (CRM-Betriebe)
-  const [betriebe, setBetriebe] = useState<{ id: number; name: string }[]>([]);
+  // Arbeitgeber-Zuteilung (CRM-Betriebe) – inkl. Adresse für die interne Anzeige
+  const [betriebe, setBetriebe] = useState<{ id: number; name: string; street?: string | null; postal_code?: string | null; city?: string | null; country?: string | null }[]>([]);
   const [assigningBetrieb, setAssigningBetrieb] = useState(false);
 
   // Verträge
@@ -1697,6 +1697,23 @@ export default function AdminJobRequests() {
                       {betriebe.length === 0 && (
                         <p className="text-xs text-gray-400 mt-1">Noch keine Betriebe im CRM angelegt.</p>
                       )}
+                      {(() => {
+                        const assigned = betriebe.find((b) => b.id === requestDetails.request.assigned_betrieb_id);
+                        if (!assigned) return null;
+                        const lines = [
+                          assigned.street,
+                          [assigned.postal_code, assigned.city].filter(Boolean).join(' '),
+                          assigned.country,
+                        ].filter(Boolean);
+                        return lines.length > 0 ? (
+                          <div className="mt-2 text-sm text-gray-700 flex items-start gap-1.5">
+                            <MapPin className="h-4 w-4 text-gray-400 mt-0.5 shrink-0" />
+                            <span>{lines.join(', ')}</span>
+                          </div>
+                        ) : (
+                          <p className="mt-2 text-xs text-gray-400">Für diesen Betrieb ist im CRM keine Adresse hinterlegt.</p>
+                        );
+                      })()}
                     </div>
                   </div>
 

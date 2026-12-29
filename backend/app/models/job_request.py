@@ -54,6 +54,7 @@ class JobRequestStatus(str, enum.Enum):
     # 9. Einreise-Logistik (intern - nur für Admins sichtbar, nicht an Bewerber kommuniziert)
     DOCUMENTS_IN_GERMANY = "documents_in_germany"           # Studentenunterlagen in Deutschland
     ZAV_REQUESTED = "zav_requested"                         # ZAV beantragt
+    ZAV_INFO_PENDING = "zav_info_pending"                   # ZAV Infos nachreichen
     ZAV_COMPLETED = "zav_completed"                         # ZAV abgeschlossen
     EMBASSY_APPOINTMENT_SET = "embassy_appointment_set"     # Botschaftstermin festgelegt (Legacy, ausgeblendet)
     EMBASSY_APPOINTMENT_REQUESTED = "embassy_appointment_requested"  # Botschaftstermin beantragt
@@ -91,6 +92,7 @@ JOB_REQUEST_STATUS_LABELS = {
     JobRequestStatus.COMPLETED: "Abgeschlossen",
     JobRequestStatus.DOCUMENTS_IN_GERMANY: "Studentenunterlagen in Deutschland",
     JobRequestStatus.ZAV_REQUESTED: "ZAV beantragt",
+    JobRequestStatus.ZAV_INFO_PENDING: "ZAV Infos nachreichen",
     JobRequestStatus.ZAV_COMPLETED: "ZAV abgeschlossen",
     JobRequestStatus.EMBASSY_APPOINTMENT_SET: "Botschaftstermin festgelegt",
     JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED: "Botschaftstermin beantragt",
@@ -126,6 +128,7 @@ JOB_REQUEST_STATUS_COLORS = {
     JobRequestStatus.COMPLETED: "gray",
     JobRequestStatus.DOCUMENTS_IN_GERMANY: "orange",
     JobRequestStatus.ZAV_REQUESTED: "blue",
+    JobRequestStatus.ZAV_INFO_PENDING: "orange",
     JobRequestStatus.ZAV_COMPLETED: "indigo",
     JobRequestStatus.EMBASSY_APPOINTMENT_SET: "purple",
     JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED: "blue",
@@ -145,6 +148,7 @@ JOB_REQUEST_STATUS_COLORS = {
 INTERNAL_JOB_REQUEST_STATUSES = frozenset({
     JobRequestStatus.DOCUMENTS_IN_GERMANY,
     JobRequestStatus.ZAV_REQUESTED,
+    JobRequestStatus.ZAV_INFO_PENDING,
     JobRequestStatus.ZAV_COMPLETED,
     JobRequestStatus.EMBASSY_APPOINTMENT_SET,  # Legacy, ausgeblendet
     JobRequestStatus.ARRIVED,
