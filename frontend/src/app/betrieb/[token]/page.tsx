@@ -146,7 +146,7 @@ function fmtRange(from: string | null, to: string | null): string | null {
 function InfoRow({ label, value, highlight }: { label: string; value: string | null; highlight?: boolean }) {
   if (!value) return null;
   return (
-    <div className="flex gap-2">
+    <div className="flex gap-2 text-sm">
       <span className="text-gray-400 shrink-0">{label}:</span>
       <span className={highlight ? "text-gray-900 font-medium" : "text-gray-700"}>{value}</span>
     </div>
