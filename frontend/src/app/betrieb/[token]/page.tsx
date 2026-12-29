@@ -448,6 +448,125 @@ export default function BetriebPortalPage() {
     </th>
   );
 
+  // Aufgeklappter Detail-Inhalt (Infos + Unterlagen + Upload) – von Tabelle (Desktop)
+  // und Karte (Mobil) gemeinsam genutzt.
+  const renderStudentDetails = (s: Student) => {
+    const age = ageFrom(s.date_of_birth);
+    const rows: { label: string; value: string | null; highlight?: boolean }[] = [
+      { label: "Alter", value: age != null ? `${age} Jahre` : null },
+      { label: "Adresse", value: s.address, highlight: true },
+      { label: "Studium seit", value: fmtDate(s.studying_since) },
+      { label: "Beruf/Qualifikation", value: s.profession },
+      { label: "Berufserfahrung", value: s.work_experience_years ? `${s.work_experience_years} Jahre` : null },
+      { label: "Deutsch", value: langLabel(s.german_level) },
+      { label: "Englisch", value: langLabel(s.english_level) },
+      { label: "Semesterferien", value: fmtRange(s.semester_break_start, s.semester_break_end), highlight: true },
+      { label: "Verfügbar", value: fmtRange(s.available_from, s.available_until) },
+      { label: "Reisedatum", value: fmtDate(s.travel_date), highlight: true },
+    ];
+    const hasAny = rows.some((r) => r.value);
+    return (
+      <div className="grid md:grid-cols-2 gap-6 pt-3">
+        <div>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Infos</p>
+          {hasAny ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+              {rows.map((r) => <InfoRow key={r.label} label={r.label} value={r.value} highlight={r.highlight} />)}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-400">Keine weiteren Angaben hinterlegt.</p>
+          )}
+        </div>
+        <div>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Freigegebene Unterlagen</p>
+            {s.documents.length > 0 && (
+              <button
+                onClick={(e) => { e.stopPropagation(); downloadStudentZip(s); }}
+                disabled={zipLoading.has(s.request_id)}
+                className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50 transition text-gray-700 disabled:opacity-50"
+              >
+                {zipLoading.has(s.request_id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                Alle als ZIP
+              </button>
+            )}
+          </div>
+          {s.documents.length === 0 ? (
+            <p className="text-sm text-gray-400">Noch keine Unterlagen freigegeben.</p>
+          ) : (
+            <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg bg-white">
+              {s.documents.map((d) => (
+                <div key={d.id} className="w-full flex items-center gap-2 px-3 py-2 hover:bg-primary-50 transition">
+                  <button
+                    onClick={(e) => { e.stopPropagation(); openDoc(d.id); }}
+                    className="flex items-center gap-2 flex-1 min-w-0 text-left"
+                  >
+                    <FileText className="h-4 w-4 text-gray-400 shrink-0" />
+                    <span className="truncate flex-1">{d.name}</span>
+                    <Download className="h-4 w-4 text-gray-400 shrink-0" />
+                  </button>
+                  {d.uploaded_by_betrieb && (
+                    <>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 inline-flex items-center gap-1">
+                        <Building2 className="h-3 w-3" /> von Ihnen
+                      </span>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); deleteDoc(s.request_id, d.id, d.name); }}
+                        disabled={deleting === d.id}
+                        title="Löschen"
+                        className="shrink-0 p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition disabled:opacity-50"
+                      >
+                        {deleting === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {data?.can_upload_documents && (
+            <div className="mt-3 border-t border-gray-100 pt-3">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                <Upload className="h-3.5 w-3.5" /> Unterlagen hochladen
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(data.upload_types || []).map((ut) => {
+                  const key = `${s.request_id}:${ut.value}`;
+                  const busy = uploading === key;
+                  const done = s.documents.some((d) => d.uploaded_by_betrieb && d.type === ut.value);
+                  return (
+                    <label
+                      key={ut.value}
+                      onClick={(e) => e.stopPropagation()}
+                      className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition text-gray-700 ${busy ? "opacity-60 cursor-wait border-gray-200 bg-white" : "cursor-pointer border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50"}`}
+                    >
+                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 text-gray-400" />}
+                      {done ? `${ut.label} ersetzen` : ut.label}
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        className="hidden"
+                        disabled={busy}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) uploadDoc(s.request_id, ut.value, f);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[11px] text-gray-400">Nur PDF. Pro Kandidat je ein Arbeitsvertrag und eine Wohnungsbestätigung.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b">
@@ -469,14 +588,14 @@ export default function BetriebPortalPage() {
               : `${students.length} von ${allStudents.length} Kandidaten`}
           </div>
           {allStudents.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <div className="relative flex-1 min-w-[140px] sm:flex-none">
                 <Search className="h-4 w-4 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Suchen…"
-                  className="text-sm border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 bg-white w-44 focus:ring-2 focus:ring-primary-500 outline-none"
+                  className="text-sm border border-gray-200 rounded-lg pl-8 pr-3 py-1.5 bg-white w-full sm:w-44 focus:ring-2 focus:ring-primary-500 outline-none"
                 />
               </div>
               <div className="relative">
@@ -512,7 +631,9 @@ export default function BetriebPortalPage() {
             Aktuell sind Ihnen keine Kandidaten zugeordnet.
           </div>
         ) : (
-          <div className="bg-white rounded-xl border overflow-x-auto">
+          <>
+          {/* Desktop/Tablet: Tabelle */}
+          <div className="hidden md:block bg-white rounded-xl border overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b">
                 <tr>
@@ -533,20 +654,6 @@ export default function BetriebPortalPage() {
                 )}
                 {students.map((s) => {
                   const isOpen = expanded.has(s.request_id);
-                  const age = ageFrom(s.date_of_birth);
-                  const rows: { label: string; value: string | null; highlight?: boolean }[] = [
-                    { label: "Alter", value: age != null ? `${age} Jahre` : null },
-                    { label: "Adresse", value: s.address, highlight: true },
-                    { label: "Studium seit", value: fmtDate(s.studying_since) },
-                    { label: "Beruf/Qualifikation", value: s.profession },
-                    { label: "Berufserfahrung", value: s.work_experience_years ? `${s.work_experience_years} Jahre` : null },
-                    { label: "Deutsch", value: langLabel(s.german_level) },
-                    { label: "Englisch", value: langLabel(s.english_level) },
-                    { label: "Semesterferien", value: fmtRange(s.semester_break_start, s.semester_break_end), highlight: true },
-                    { label: "Verfügbar", value: fmtRange(s.available_from, s.available_until) },
-                    { label: "Reisedatum", value: fmtDate(s.travel_date), highlight: true },
-                  ];
-                  const hasAny = rows.some((r) => r.value);
                   return (
                     <Fragment key={s.request_id}>
                       <tr
@@ -576,109 +683,8 @@ export default function BetriebPortalPage() {
                       {isOpen && (
                         <tr className="bg-gray-50/60">
                           <td />
-                          <td colSpan={8} className="px-3 pt-2 pb-5">
-                            <div className="grid md:grid-cols-2 gap-6">
-                              <div>
-                                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Infos</p>
-                                {hasAny ? (
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
-                                    {rows.map((r) => <InfoRow key={r.label} label={r.label} value={r.value} highlight={r.highlight} />)}
-                                  </div>
-                                ) : (
-                                  <p className="text-sm text-gray-400">Keine weiteren Angaben hinterlegt.</p>
-                                )}
-                              </div>
-                              <div>
-                                <div className="flex items-center justify-between gap-2 mb-2">
-                                  <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Freigegebene Unterlagen</p>
-                                  {s.documents.length > 0 && (
-                                    <button
-                                      onClick={(e) => { e.stopPropagation(); downloadStudentZip(s); }}
-                                      disabled={zipLoading.has(s.request_id)}
-                                      className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg border border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50 transition text-gray-700 disabled:opacity-50"
-                                    >
-                                      {zipLoading.has(s.request_id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
-                                      Alle als ZIP
-                                    </button>
-                                  )}
-                                </div>
-                                {s.documents.length === 0 ? (
-                                  <p className="text-sm text-gray-400">Noch keine Unterlagen freigegeben.</p>
-                                ) : (
-                                  <div className="divide-y divide-gray-100 border border-gray-200 rounded-lg bg-white">
-                                    {s.documents.map((d) => (
-                                      <div
-                                        key={d.id}
-                                        className="w-full flex items-center gap-2 px-3 py-2 hover:bg-primary-50 transition"
-                                      >
-                                        <button
-                                          onClick={(e) => { e.stopPropagation(); openDoc(d.id); }}
-                                          className="flex items-center gap-2 flex-1 min-w-0 text-left"
-                                        >
-                                          <FileText className="h-4 w-4 text-gray-400 shrink-0" />
-                                          <span className="truncate flex-1">{d.name}</span>
-                                          <Download className="h-4 w-4 text-gray-400 shrink-0" />
-                                        </button>
-                                        {d.uploaded_by_betrieb && (
-                                          <>
-                                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 border border-indigo-100 shrink-0 inline-flex items-center gap-1">
-                                              <Building2 className="h-3 w-3" /> von Ihnen
-                                            </span>
-                                            <button
-                                              onClick={(e) => { e.stopPropagation(); deleteDoc(s.request_id, d.id, d.name); }}
-                                              disabled={deleting === d.id}
-                                              title="Löschen"
-                                              className="shrink-0 p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition disabled:opacity-50"
-                                            >
-                                              {deleting === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                            </button>
-                                          </>
-                                        )}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-
-                                {/* Upload: nur wenn der Admin es für diesen Betrieb freigegeben hat */}
-                                {data?.can_upload_documents && (
-                                  <div className="mt-3 border-t border-gray-100 pt-3">
-                                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                                      <Upload className="h-3.5 w-3.5" /> Unterlagen hochladen
-                                    </p>
-                                    <div className="flex flex-wrap gap-2">
-                                      {(data.upload_types || []).map((ut) => {
-                                        const key = `${s.request_id}:${ut.value}`;
-                                        const busy = uploading === key;
-                                        const done = s.documents.some((d) => d.uploaded_by_betrieb && d.type === ut.value);
-                                        return (
-                                          <label
-                                            key={ut.value}
-                                            onClick={(e) => e.stopPropagation()}
-                                            className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg border transition text-gray-700 ${busy ? "opacity-60 cursor-wait border-gray-200 bg-white" : "cursor-pointer border-gray-200 bg-white hover:border-primary-400 hover:bg-primary-50"}`}
-                                          >
-                                            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 text-gray-400" />}
-                                            {done ? `${ut.label} ersetzen` : ut.label}
-                                            <input
-                                              type="file"
-                                              accept="application/pdf,.pdf"
-                                              className="hidden"
-                                              disabled={busy}
-                                              onClick={(e) => e.stopPropagation()}
-                                              onChange={(e) => {
-                                                const f = e.target.files?.[0];
-                                                if (f) uploadDoc(s.request_id, ut.value, f);
-                                                e.target.value = "";
-                                              }}
-                                            />
-                                          </label>
-                                        );
-                                      })}
-                                    </div>
-                                    <p className="mt-1.5 text-[11px] text-gray-400">Nur PDF. Pro Kandidat je ein Arbeitsvertrag und eine Wohnungsbestätigung.</p>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
+                          <td colSpan={8} className="px-3 pt-0 pb-5">
+                            {renderStudentDetails(s)}
                           </td>
                         </tr>
                       )}
@@ -688,6 +694,48 @@ export default function BetriebPortalPage() {
               </tbody>
             </table>
           </div>
+
+          {/* Mobil: Karten (intuitiver als eine breite Tabelle) */}
+          <div className="md:hidden space-y-3">
+            {students.length === 0 ? (
+              <div className="bg-white rounded-xl border p-6 text-center text-gray-400 text-sm">Keine Treffer für Suche/Filter.</div>
+            ) : students.map((s) => {
+              const isOpen = expanded.has(s.request_id);
+              return (
+                <div key={s.request_id} className="bg-white rounded-xl border overflow-hidden">
+                  <button
+                    onClick={() => toggleStudent(s.request_id)}
+                    className="w-full flex items-start gap-2 p-3 text-left"
+                  >
+                    <ChevronDown className={`h-4 w-4 text-gray-400 mt-0.5 shrink-0 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-semibold text-gray-900 break-words">{s.name}</span>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${statusPill(s.status)}`}>
+                          {s.status_label || "—"}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
+                        {natLabel(s) && <span>{natLabel(s)}</span>}
+                        {posLabel(s) && <span>{posLabel(s)}</span>}
+                        {langLabel(s.german_level) && <span>Deutsch {langLabel(s.german_level)}</span>}
+                        {fmtRange(s.semester_break_start, s.semester_break_end) && <span>{fmtRange(s.semester_break_start, s.semester_break_end)}</span>}
+                        {s.documents.length > 0 && (
+                          <span className="inline-flex items-center gap-1"><FileText className="h-3 w-3 text-gray-400" />{s.documents.length} Unterlagen</span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                  {isOpen && (
+                    <div className="px-3 pb-4 border-t border-gray-100">
+                      {renderStudentDetails(s)}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          </>
         )}
       </main>
     </div>
