@@ -12,6 +12,7 @@ interface Student {
   request_id: number;
   name: string;
   nationality: string | null;
+  address: string | null;
   status: string | null;
   status_label: string;
   position_type: string | null;
@@ -315,7 +316,7 @@ export default function BetriebPortalPage() {
   const exportCsv = () => {
     const rows = data?.students || [];
     if (rows.length === 0) return;
-    const headers = ["Name", "Staatsangehörigkeit", "Alter", "Status", "Stellenart", "Wunschregion", "Studienfach", "Fachsemester", "Studium seit", "Beruf/Qualifikation", "Berufserfahrung (Jahre)", "Deutsch", "Englisch", "Semesterferien", "Verfügbar", "Reisedatum", "Dokumente"];
+    const headers = ["Name", "Staatsangehörigkeit", "Alter", "Adresse", "Status", "Stellenart", "Wunschregion", "Studienfach", "Fachsemester", "Studium seit", "Beruf/Qualifikation", "Berufserfahrung (Jahre)", "Deutsch", "Englisch", "Semesterferien", "Verfügbar", "Reisedatum", "Dokumente"];
     const esc = (v: string | null | undefined) => {
       const s = (v ?? "").toString().replace(/"/g, '""');
       return /[";\n]/.test(s) ? `"${s}"` : s;
@@ -326,6 +327,7 @@ export default function BetriebPortalPage() {
         s.name,
         s.nationality != null ? (getNationalityLabel(s.nationality, "de") || s.nationality) : "",
         age != null ? String(age) : "",
+        s.address || "",
         s.status_label || "",
         s.position_type ? (POSITION_LABELS[s.position_type] || s.position_type) : "",
         s.preferred_location || "",
@@ -537,6 +539,7 @@ export default function BetriebPortalPage() {
                   const age = ageFrom(s.date_of_birth);
                   const rows: { label: string; value: string | null; highlight?: boolean }[] = [
                     { label: "Alter", value: age != null ? `${age} Jahre` : null },
+                    { label: "Adresse", value: s.address, highlight: true },
                     { label: "Wunschregion", value: s.preferred_location },
                     { label: "Studienfach", value: s.field_of_study },
                     { label: "Fachsemester", value: s.current_semester != null ? String(s.current_semester) : null },

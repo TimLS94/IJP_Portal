@@ -74,6 +74,18 @@ def _iso(d) -> "str | None":
     return d.isoformat() if d else None
 
 
+def _format_address(a) -> "str | None":
+    """Wohn-/Heimatadresse des Studenten als einzeilige Angabe (für Arbeitsvertrag,
+    Wohnungsbestätigung, ZAV). Leere Teile werden weggelassen."""
+    parts = [
+        " ".join(p for p in [a.street, a.house_number] if p),
+        " ".join(p for p in [a.postal_code, a.city] if p),
+        a.country,
+    ]
+    joined = ", ".join(p for p in parts if p)
+    return joined or None
+
+
 def _student_entry(req: JobRequest, db: Session) -> dict:
     a = req.applicant
     status_val = req.public_status or req.status
@@ -86,6 +98,7 @@ def _student_entry(req: JobRequest, db: Session) -> dict:
         "request_id": req.id,
         "name": f"{a.first_name} {a.last_name}".strip(),
         "nationality": a.nationality,
+        "address": _format_address(a),
         "status": status_val.value if status_val else None,
         "status_label": JOB_REQUEST_STATUS_LABELS.get(
             status_val, status_val.value if status_val else ""
