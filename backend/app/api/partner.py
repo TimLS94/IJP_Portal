@@ -185,6 +185,8 @@ def _build_applicant_entry(applicant: Applicant, db: Session) -> dict:
         "postal_code": applicant.postal_code or None,
         "city": applicant.city or None,
         "country": applicant.country or None,
+        "has_drivers_license": getattr(applicant, "has_drivers_license", None),
+        "drivers_license_classes": getattr(applicant, "drivers_license_classes", None) or None,
         "semester_break_start": applicant.semester_break_start if getattr(applicant, "semester_break_start", None) else None,
         "semester_break_end": applicant.semester_break_end if getattr(applicant, "semester_break_end", None) else None,
         # IJP-Auftrag

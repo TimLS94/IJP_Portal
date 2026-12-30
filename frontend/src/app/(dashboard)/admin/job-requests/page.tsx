@@ -123,6 +123,7 @@ export default function AdminJobRequests() {
   // Arbeitgeber-Zuteilung (CRM-Betriebe)
   const [betriebe, setBetriebe] = useState<{ id: number; name: string }[]>([]);
   const [assigningBetrieb, setAssigningBetrieb] = useState(false);
+  const [savingWorkedBefore, setSavingWorkedBefore] = useState(false);
 
   // Verträge
   const [contractTemplates, setContractTemplates] = useState<{ id: number; name: string }[]>([]);
@@ -348,6 +349,22 @@ export default function AdminJobRequests() {
       toast.error('Fehler beim Zuteilen');
     } finally {
       setAssigningBetrieb(false);
+    }
+  };
+
+  const handleWorkedBefore = async (worked: boolean) => {
+    if (!selectedRequest) return;
+    setSavingWorkedBefore(true);
+    try {
+      await jobRequestsAPI.setWorkedBefore(selectedRequest, worked);
+      setRequestDetails((prev: any) => ({
+        ...prev,
+        request: { ...prev.request, worked_at_employer_before: worked },
+      }));
+    } catch {
+      toast.error('Fehler beim Speichern');
+    } finally {
+      setSavingWorkedBefore(false);
     }
   };
 
@@ -1697,6 +1714,17 @@ export default function AdminJobRequests() {
                       {betriebe.length === 0 && (
                         <p className="text-xs text-gray-400 mt-1">Noch keine Betriebe im CRM angelegt.</p>
                       )}
+                      <label className="flex items-center gap-2 mt-3 text-sm text-gray-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                          checked={!!requestDetails.request.worked_at_employer_before}
+                          disabled={savingWorkedBefore}
+                          onChange={(e) => handleWorkedBefore(e.target.checked)}
+                        />
+                        War bereits bei diesem Arbeitgeber
+                      </label>
+                      <p className="text-xs text-gray-400 mt-1">Für den Arbeitgeber im Firmen-Link sichtbar.</p>
                     </div>
                   </div>
 

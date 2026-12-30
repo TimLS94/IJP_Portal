@@ -202,6 +202,10 @@ class JobRequest(Base):
     # Intern zugeteilter Arbeitgeber (aus CRM-Betrieben) – zum Nachverfolgen
     assigned_betrieb_id = Column(Integer, ForeignKey("ijp_betriebe.id", ondelete="SET NULL"), nullable=True)
 
+    # Admin-Flag: Kandidat war bereits beim (zugeteilten) Arbeitgeber tätig.
+    # Nur Admins setzen das; im Firmen-Portal für die Firma sichtbar.
+    worked_at_employer_before = Column(Boolean, default=False, server_default="false", nullable=False)
+
     # Admin-Notizen (intern)
     admin_notes = Column(Text)
     assigned_admin_id = Column(Integer, ForeignKey("users.id"), nullable=True)

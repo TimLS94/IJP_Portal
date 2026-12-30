@@ -365,6 +365,7 @@ export const jobRequestsAPI = {
   getRequestDetails: (id) => api.get(`/job-requests/admin/${id}`),
   updateStatus: (id, data) => api.put(`/job-requests/admin/${id}/status`, data),
   assignBetrieb: (id, betriebId) => api.put(`/job-requests/admin/${id}/assign-betrieb`, { betrieb_id: betriebId }),
+  setWorkedBefore: (id, workedBefore) => api.put(`/job-requests/admin/${id}/worked-before`, { worked_before: workedBefore }),
   requestDocuments: (id, data) => api.post(`/job-requests/admin/${id}/request-documents`, data),
   sendDocuments: (id, files, label, recipient) => {
     const formData = new FormData();

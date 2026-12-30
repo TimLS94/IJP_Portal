@@ -99,6 +99,10 @@ def _student_entry(req: JobRequest, db: Session) -> dict:
         "name": f"{a.first_name} {a.last_name}".strip(),
         "nationality": a.nationality,
         "address": _format_address(a),
+        "has_drivers_license": getattr(a, "has_drivers_license", None),
+        "drivers_license_classes": getattr(a, "drivers_license_classes", None) or None,
+        # Admin-Flag: war dieser Kandidat bereits bei dieser Firma tätig?
+        "worked_here_before": bool(getattr(req, "worked_at_employer_before", False)),
         "status": status_val.value if status_val else None,
         "status_label": JOB_REQUEST_STATUS_LABELS.get(
             status_val, status_val.value if status_val else ""

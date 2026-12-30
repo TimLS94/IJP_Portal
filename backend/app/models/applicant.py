@@ -78,6 +78,10 @@ class Applicant(Base):
     been_to_germany = Column(Boolean, default=False)
     germany_details = Column(Text)  # Wann, wie lange, warum
 
+    # Führerschein (optional, vom Bewerber selbst gepflegt)
+    has_drivers_license = Column(Boolean)  # None=unbeantwortet, True/False
+    drivers_license_classes = Column(String(100))  # z.B. "B, BE" (kommagetrennt)
+
     # ========== ARBEITSBERECHTIGUNG (relevant v.a. für Saison/Work&Holiday) ==========
     work_authorized = Column(Boolean)  # Derzeit berechtigt, in DE zu arbeiten? None=unbeantwortet
     work_support_needed = Column(JSON, default=[])  # falls nicht berechtigt: ["visum","arbeitserlaubnis","aufenthaltstitel","sonstiges"]

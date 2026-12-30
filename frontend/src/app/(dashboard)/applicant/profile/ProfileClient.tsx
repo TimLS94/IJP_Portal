@@ -104,6 +104,15 @@ export default function ProfileClient() {
   const beenToGermany = watch("been_to_germany");
   const workAuthorized = watch("work_authorized");
   const workSupportNeeded: string[] = watch("work_support_needed") || [];
+  const hasDriversLicense = watch("has_drivers_license");
+  const driversLicenseClasses: string = watch("drivers_license_classes") || "";
+  const selectedLicenseClasses = driversLicenseClasses.split(",").map((s) => s.trim()).filter(Boolean);
+  const toggleLicenseClass = (cls: string) => {
+    const next = selectedLicenseClasses.includes(cls)
+      ? selectedLicenseClasses.filter((c) => c !== cls)
+      : [...selectedLicenseClasses, cls];
+    setValue("drivers_license_classes", next.join(", "), { shouldDirty: true });
+  };
 
   // Detect wenn User ganz unten ist
   useEffect(() => {
@@ -700,6 +709,39 @@ export default function ProfileClient() {
                 <div className="bg-blue-50 p-4 rounded-xl border border-blue-200">
                   <label className="label text-blue-800">{t("applicant.germanyDetails")}</label>
                   <textarea className="input-styled" rows={2} placeholder="Wann, wie lange, zu welchem Zweck?" {...register("germany_details")} />
+                </div>
+              )}
+            </div>
+
+            {/* Führerschein (optional) */}
+            <div className="pt-4 border-t">
+              <div className="flex items-center gap-3 mb-3">
+                <label className="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" className="sr-only peer" {...register("has_drivers_license")} />
+                  <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-primary-100 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-600"></div>
+                  <span className="ml-3 text-gray-700 font-medium">Führerschein vorhanden</span>
+                </label>
+              </div>
+              <input type="hidden" {...register("drivers_license_classes")} />
+              {hasDriversLicense && (
+                <div className="bg-blue-50 p-4 rounded-xl border border-blue-200">
+                  <label className="label text-blue-800">Welche Klassen?</label>
+                  <p className="text-sm text-gray-500 mb-2">Tippe die Klassen an, die du besitzt.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {["AM", "A1", "A2", "A", "B", "BE", "B96", "C1", "C", "CE", "D1", "D", "L", "T"].map((cls) => {
+                      const active = selectedLicenseClasses.includes(cls);
+                      return (
+                        <button
+                          key={cls}
+                          type="button"
+                          onClick={() => toggleLicenseClass(cls)}
+                          className={`px-3 py-1.5 rounded-lg border-2 text-sm font-medium transition-all ${active ? "border-primary-500 bg-primary-50 text-primary-700" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300"}`}
+                        >
+                          {cls}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

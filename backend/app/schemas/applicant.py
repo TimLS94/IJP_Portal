@@ -52,6 +52,10 @@ class ApplicantBase(BaseModel):
     been_to_germany: Optional[bool] = False
     germany_details: Optional[str] = None
 
+    # Führerschein (optional)
+    has_drivers_license: Optional[bool] = None
+    drivers_license_classes: Optional[str] = None
+
     # Arbeitsberechtigung
     work_authorized: Optional[bool] = None
     work_support_needed: Optional[List[str]] = None
@@ -121,6 +125,8 @@ class ApplicantUpdate(BaseModel):
     other_languages: Optional[List[OtherLanguage]] = None
     been_to_germany: Optional[bool] = None
     germany_details: Optional[str] = None
+    has_drivers_license: Optional[bool] = None
+    drivers_license_classes: Optional[str] = None
     work_authorized: Optional[bool] = None
     work_support_needed: Optional[List[str]] = None
     needs_employer_support: Optional[bool] = None

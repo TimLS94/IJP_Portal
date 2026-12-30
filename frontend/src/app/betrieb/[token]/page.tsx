@@ -13,6 +13,9 @@ interface Student {
   name: string;
   nationality: string | null;
   address: string | null;
+  has_drivers_license: boolean | null;
+  drivers_license_classes: string | null;
+  worked_here_before: boolean;
   status: string | null;
   status_label: string;
   position_type: string | null;
@@ -450,11 +453,18 @@ export default function BetriebPortalPage() {
 
   // Aufgeklappter Detail-Inhalt (Infos + Unterlagen + Upload) – von Tabelle (Desktop)
   // und Karte (Mobil) gemeinsam genutzt.
+  const licenseLabel = (s: Student): string | null => {
+    if (s.has_drivers_license) return s.drivers_license_classes ? `Ja (${s.drivers_license_classes})` : "Ja";
+    if (s.has_drivers_license === false) return "Nein";
+    return null;
+  };
+
   const renderStudentDetails = (s: Student) => {
     const age = ageFrom(s.date_of_birth);
     const rows: { label: string; value: string | null; highlight?: boolean }[] = [
       { label: "Alter", value: age != null ? `${age} Jahre` : null },
       { label: "Adresse", value: s.address, highlight: true },
+      { label: "Führerschein", value: licenseLabel(s) },
       { label: "Studium seit", value: fmtDate(s.studying_since) },
       { label: "Beruf/Qualifikation", value: s.profession },
       { label: "Berufserfahrung", value: s.work_experience_years ? `${s.work_experience_years} Jahre` : null },
@@ -663,7 +673,12 @@ export default function BetriebPortalPage() {
                         <td className="pl-3 py-3">
                           <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${isOpen ? "" : "-rotate-90"}`} />
                         </td>
-                        <td className="px-3 py-3 font-medium text-gray-900 whitespace-nowrap">{s.name}</td>
+                        <td className="px-3 py-3 font-medium text-gray-900 whitespace-nowrap">
+                          {s.name}
+                          {s.worked_here_before && (
+                            <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 align-middle">War bereits bei Ihnen</span>
+                          )}
+                        </td>
                         <td className="px-3 py-3 text-gray-600 whitespace-nowrap">{natLabel(s) || "—"}</td>
                         <td className="px-3 py-3 text-gray-600 whitespace-nowrap">{posLabel(s) || "—"}</td>
                         <td className="px-3 py-3 text-gray-600">{langLabel(s.german_level) || "—"}</td>
@@ -715,6 +730,11 @@ export default function BetriebPortalPage() {
                           {s.status_label || "—"}
                         </span>
                       </div>
+                      {s.worked_here_before && (
+                        <div className="mt-1">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">War bereits bei Ihnen</span>
+                        </div>
+                      )}
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
                         {natLabel(s) && <span>{natLabel(s)}</span>}
                         {posLabel(s) && <span>{posLabel(s)}</span>}

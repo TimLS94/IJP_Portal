@@ -740,6 +740,7 @@ async def get_job_request_details(
             # Intern zugeteilter Arbeitgeber (CRM-Betrieb)
             "assigned_betrieb_id": req.assigned_betrieb_id,
             "assigned_betrieb_name": req.assigned_betrieb.name if req.assigned_betrieb else None,
+            "worked_at_employer_before": bool(getattr(req, "worked_at_employer_before", False)),
             "created_at": req.created_at,
             "updated_at": req.updated_at,
             # Position Type vom Auftrag!
@@ -842,6 +843,27 @@ async def assign_betrieb_to_request(
         name = None
     db.commit()
     return {"assigned_betrieb_id": req.assigned_betrieb_id, "assigned_betrieb_name": name}
+
+
+class WorkedBeforeSchema(BaseModel):
+    worked_before: bool
+
+
+@router.put("/admin/{request_id}/worked-before")
+async def set_worked_at_employer_before(
+    request_id: int,
+    data: WorkedBeforeSchema,
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Admin-Flag: Kandidat war bereits beim (zugeteilten) Arbeitgeber tätig.
+    Nur für Admins; im Firmen-Portal für die Firma sichtbar."""
+    req = db.query(JobRequest).filter(JobRequest.id == request_id).first()
+    if not req:
+        raise HTTPException(status_code=404, detail="Auftrag nicht gefunden")
+    req.worked_at_employer_before = bool(data.worked_before)
+    db.commit()
+    return {"worked_at_employer_before": req.worked_at_employer_before}
 
 
 def _resolve_partner_link(db: Session, applicant: Applicant):

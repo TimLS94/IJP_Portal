@@ -47,6 +47,8 @@ interface ApplicantEntry {
   country?: string | null;
   semester_break_start?: string | null;
   semester_break_end?: string | null;
+  has_drivers_license?: boolean | null;
+  drivers_license_classes?: string | null;
   has_job_request: boolean;
   job_request_id: number | null;
   job_request_created_at: string | null;
@@ -368,6 +370,16 @@ function ApplicantRow({ entry, onFillProfile, canEditStudents, token, settableSt
       {/* Detail-Dokumente */}
       {expanded && (
         <div className="border-t border-gray-100 bg-gray-50 p-4">
+          {entry.has_drivers_license != null && (
+            <div className="mb-4 pb-4 border-b border-gray-100">
+              <p className="text-xs font-semibold text-gray-600 mb-1">{t("driversLicense")}</p>
+              <p className="text-sm text-gray-800">
+                {entry.has_drivers_license
+                  ? `${t("driversLicenseYes")}${entry.drivers_license_classes ? ` (${entry.drivers_license_classes})` : ""}`
+                  : t("driversLicenseNo")}
+              </p>
+            </div>
+          )}
           {/* Status an IJP melden (Botschaft/Visum/Reise) */}
           {entry.has_job_request && settableStatuses && settableStatuses.length > 0 && (
             <div className="mb-4 pb-4 border-b border-gray-100">
@@ -1012,7 +1024,11 @@ export default function PartnerViewPage() {
       a.house_number ?? "",
       a.postal_code ?? "",
       a.city ?? "",
-      "", // Führerschein – nicht erfasst
+      a.has_drivers_license == null
+        ? ""
+        : a.has_drivers_license
+          ? `Ja${a.drivers_license_classes ? ` (${a.drivers_license_classes})` : ""}`
+          : "Nein",
       "", // Schuhgröße – nicht erfasst
       "", // Konfektionsgröße – nicht erfasst
       a.employer_wish_name ?? "", // Werk = Wunsch-Arbeitgeber des Partners
