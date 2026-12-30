@@ -105,6 +105,7 @@ export default function AdminJobRequests() {
   const [genderFilter, setGenderFilter] = useState('');
   const [nationalityFilter, setNationalityFilter] = useState('');
   const [germanFilter, setGermanFilter] = useState('');
+  const [betriebFilter, setBetriebFilter] = useState('');
   const [sort, setSort] = useState('');
   const [nationalities, setNationalities] = useState<{ value: string; label: string }[]>([]);
 
@@ -410,6 +411,7 @@ export default function AdminJobRequests() {
         ...(genderFilter && { gender: genderFilter }),
         ...(nationalityFilter && { nationality: nationalityFilter }),
         ...(germanFilter && { german_level: germanFilter }),
+        ...(betriebFilter && { betrieb_id: betriebFilter }),
         ...(sort && { sort }),
         ...(dateFrom && { date_from: dateFrom }),
         ...(dateTo && { date_to: dateTo }),
@@ -458,7 +460,7 @@ export default function AdminJobRequests() {
   useEffect(() => {
     loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, positionTypeFilter, partnerMode, partnerSel, genderFilter, nationalityFilter, germanFilter, sort, dateFrom, dateTo, page]);
+  }, [statusFilter, positionTypeFilter, partnerMode, partnerSel, genderFilter, nationalityFilter, germanFilter, betriebFilter, sort, dateFrom, dateTo, page]);
 
   // Partner-Dropdown bei Klick außerhalb schließen.
   useEffect(() => {
@@ -600,7 +602,8 @@ export default function AdminJobRequests() {
     try {
       const params = {
         ...(statusFilter && { status_filter: statusFilter }),
-        ...(positionTypeFilter && { position_type: positionTypeFilter })
+        ...(positionTypeFilter && { position_type: positionTypeFilter }),
+        ...(betriebFilter && { betrieb_id: betriebFilter })
       };
       const response = await jobRequestsAPI.exportCSV(params);
       
@@ -911,8 +914,26 @@ export default function AdminJobRequests() {
           </div>
         </div>
 
+        {/* Zeile 4: Arbeitgeber (zugeteilter CRM-Betrieb) */}
+        <div className="grid md:grid-cols-4 gap-4 pt-3 border-t border-gray-100">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Arbeitgeber</label>
+            <div className="relative">
+              <select className="input-styled appearance-none pr-10" value={betriebFilter}
+                onChange={(e) => { setBetriebFilter(e.target.value); setPage(0); }}>
+                <option value="">Alle Arbeitgeber</option>
+                <option value="0">— Ohne Zuteilung —</option>
+                {betriebe.map((b) => (
+                  <option key={b.id} value={String(b.id)}>{b.name}</option>
+                ))}
+              </select>
+              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 pointer-events-none" />
+            </div>
+          </div>
+        </div>
+
         {/* Aktive Filter Chips */}
-        {(statusFilter || positionTypeFilter || partnerSel.length > 0 || genderFilter || nationalityFilter || germanFilter || sort || dateFrom || dateTo) && (
+        {(statusFilter || positionTypeFilter || partnerSel.length > 0 || genderFilter || nationalityFilter || germanFilter || betriebFilter || sort || dateFrom || dateTo) && (
           <div className="flex items-center gap-2 flex-wrap pt-3 border-t border-gray-100">
             <Filter className="h-4 w-4 text-gray-500 shrink-0" />
             <span className="text-sm text-gray-500">Aktive Filter:</span>
@@ -944,8 +965,14 @@ export default function AdminJobRequests() {
                 <button onClick={() => { setDateFrom(''); setDateTo(''); }} className="ml-1 hover:text-orange-600">×</button>
               </span>
             )}
+            {betriebFilter && (
+              <span className="px-2 py-1 bg-teal-100 text-teal-800 rounded-full text-sm">
+                {betriebFilter === '0' ? 'Ohne Zuteilung' : (betriebe.find(b => String(b.id) === betriebFilter)?.name || 'Arbeitgeber')}
+                <button onClick={() => { setBetriebFilter(''); setPage(0); }} className="ml-1 hover:text-teal-600">×</button>
+              </span>
+            )}
             <button
-              onClick={() => { setStatusFilter(''); setPositionTypeFilter(''); setPartnerSel([]); setGenderFilter(''); setNationalityFilter(''); setGermanFilter(''); setSort(''); setDateFrom(''); setDateTo(''); }}
+              onClick={() => { setStatusFilter(''); setPositionTypeFilter(''); setPartnerSel([]); setGenderFilter(''); setNationalityFilter(''); setGermanFilter(''); setBetriebFilter(''); setSort(''); setDateFrom(''); setDateTo(''); }}
               className="text-sm text-gray-500 hover:text-gray-700 ml-2"
             >
               Alle zurücksetzen

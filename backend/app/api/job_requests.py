@@ -505,6 +505,7 @@ async def list_job_requests(
     gender: Optional[str] = Query(None, description="Geschlecht: male|female|diverse"),
     nationality: Optional[str] = Query(None, description="Nationalität (Rohwert)"),
     german_level: Optional[str] = Query(None, description="Deutschkenntnisse: none|a1|a2|b1|b2|c1|c2"),
+    betrieb_id: Optional[int] = Query(None, description="Zugeteilter Arbeitgeber (CRM-Betrieb-ID); 0 = ohne Zuteilung"),
     sort: Optional[str] = Query(None, description="Sortierung: german_asc|german_desc (Standard: Datum absteigend)"),
     date_from: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     date_to: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
@@ -550,6 +551,13 @@ async def list_job_requests(
 
     if german_level in ("none", "a1", "a2", "b1", "b2", "c1", "c2"):
         query = query.filter(Applicant.german_level == german_level)
+
+    # Arbeitgeber-Filter: konkrete Betrieb-ID, oder 0 = nur ohne Zuteilung
+    if betrieb_id is not None:
+        if betrieb_id == 0:
+            query = query.filter(JobRequest.assigned_betrieb_id.is_(None))
+        else:
+            query = query.filter(JobRequest.assigned_betrieb_id == betrieb_id)
 
     if date_from:
         try:
@@ -1362,17 +1370,23 @@ async def set_document_recipient(
 async def export_job_requests_csv(
     status_filter: Optional[JobRequestStatus] = None,
     position_type: Optional[PositionType] = None,
+    betrieb_id: Optional[int] = Query(None, description="Zugeteilter Arbeitgeber; 0 = ohne Zuteilung"),
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db)
 ):
     """Exportiert IJP-Aufträge als CSV mit vollständigen Profildaten"""
     query = db.query(JobRequest).join(Applicant)
-    
+
     if status_filter:
         query = query.filter(JobRequest.status == status_filter)
     if position_type:
         query = query.filter(Applicant.position_type == position_type)
-    
+    if betrieb_id is not None:
+        if betrieb_id == 0:
+            query = query.filter(JobRequest.assigned_betrieb_id.is_(None))
+        else:
+            query = query.filter(JobRequest.assigned_betrieb_id == betrieb_id)
+
     requests = query.order_by(JobRequest.created_at.desc()).all()
     
     output = io.StringIO()
