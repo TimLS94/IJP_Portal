@@ -62,8 +62,8 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USER: str = ""  # Muss "apikey" sein für SendGrid
     SMTP_PASSWORD: str = ""  # SendGrid API Key
-    FROM_EMAIL: str = "noreply@internationaljobplacement.com"
-    FROM_NAME: str = "International Job Placement"
+    FROM_EMAIL: str = "noreply@jobonportal.de"  # neue Domain; auf Render per FROM_EMAIL überschreibbar
+    FROM_NAME: str = "JobOn"
 
     # E-Mail-Sperrliste (Suppression): kommaseparierte Adressen, die NIE E-Mails
     # bekommen (z.B. nach Abmahnung/Opt-out). Zusätzlich zur DB-Sperrliste.
