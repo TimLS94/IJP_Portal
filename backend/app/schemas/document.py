@@ -56,6 +56,7 @@ DOCUMENT_TYPE_LABELS = {
     DocumentType.VISA: "Visum / Aufenthaltstitel",
     DocumentType.EMPLOYMENT_CONTRACT: "Arbeitsvertrag",
     DocumentType.HOUSING_CONFIRMATION: "Wohnungsbestätigung",
+    DocumentType.CONTRACT_AND_HOUSING: "Arbeitsvertrag + Wohnbestätigung",
     DocumentType.COVER_LETTER: "Anschreiben",
     DocumentType.OTHER: "Sonstiges",
 }

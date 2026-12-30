@@ -25,6 +25,7 @@ from app.services.storage_service import storage_service
 BETRIEB_UPLOAD_TYPES = {
     DocumentType.EMPLOYMENT_CONTRACT: "Arbeitsvertrag",
     DocumentType.HOUSING_CONFIRMATION: "Wohnungsbestätigung",
+    DocumentType.CONTRACT_AND_HOUSING: "Arbeitsvertrag + Wohnbestätigung",
 }
 
 router = APIRouter(prefix="/betrieb-portal", tags=["betrieb-portal"])

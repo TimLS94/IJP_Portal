@@ -32,6 +32,7 @@ class DocumentType(str, enum.Enum):
     # Vom Arbeitgeber/Betrieb hochgeladene Unterlagen
     EMPLOYMENT_CONTRACT = "employment_contract" # Arbeitsvertrag
     HOUSING_CONFIRMATION = "housing_confirmation" # Wohnungsbestätigung
+    CONTRACT_AND_HOUSING = "contract_and_housing" # Arbeitsvertrag + Wohnbestätigung (1 Dokument)
 
     # Sonstige
     OTHER = "other"                             # Sonstiges

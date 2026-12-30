@@ -569,7 +569,7 @@ export default function BetriebPortalPage() {
                   );
                 })}
               </div>
-              <p className="mt-1.5 text-[11px] text-gray-400">Nur PDF. Pro Kandidat je ein Arbeitsvertrag und eine Wohnungsbestätigung.</p>
+              <p className="mt-1.5 text-[11px] text-gray-400">Nur PDF. Arbeitsvertrag und Wohnungsbestätigung einzeln – oder beides zusammen in einem Dokument.</p>
             </div>
           )}
         </div>
