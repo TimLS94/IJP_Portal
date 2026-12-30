@@ -211,7 +211,8 @@ async def main():
     print("[8] /me liefert can_upload_documents + upload_types + Doc-Flag")
     me = bp.portal_me(betrieb_id=betrieb.id, db=db)
     check(me["can_upload_documents"] is True, "/me: can_upload_documents True")
-    check(len(me["upload_types"]) == 2, "/me: zwei Upload-Typen")
+    check(len(me["upload_types"]) == 3, "/me: drei Upload-Typen (inkl. kombiniert)")
+    check(any(ut["value"] == "contract_and_housing" for ut in me["upload_types"]), "/me: kombinierter Typ vorhanden")
     s1 = next(s for s in me["students"] if s["name"].startswith("Alisher"))
     check(any(d.get("uploaded_by_betrieb") for d in s1["documents"]), "/me: Doc-Flag uploaded_by_betrieb sichtbar")
 

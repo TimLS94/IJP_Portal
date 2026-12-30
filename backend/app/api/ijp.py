@@ -520,6 +520,7 @@ def send_betrieb_status_update(betrieb_id: int, db: Session = Depends(get_db), c
             "status_label": JOB_REQUEST_STATUS_LABELS.get(
                 status_val, status_val.value if status_val else "—"
             ),
+            "status_value": status_val.value if status_val else None,
             "new_docs": new_docs,
             "doc_count": len(docs),
         })

@@ -785,10 +785,46 @@ class EmailService:
         """Gesammeltes Status-Update an einen Betrieb: pro Student aktueller Status
         + seit dem letzten Versand neu hinzugekommene Unterlagen (grün markiert)."""
         import html as _html
+        # Farben wie im Firmen-Portal (STATUS_COLORS) – Pipeline-Phasen, als Inline-Styles
+        # (bg, text, border) damit E-Mail-Clients es rendern.
+        _PHASE_COLORS = {
+            "slate": ("#f1f5f9", "#334155", "#e2e8f0"),
+            "indigo": ("#e0e7ff", "#3730a3", "#c7d2fe"),
+            "amber": ("#fef3c7", "#92400e", "#fde68a"),
+            "teal": ("#ccfbf1", "#115e59", "#99f6e4"),
+            "sky": ("#e0f2fe", "#075985", "#bae6fd"),
+            "violet": ("#ede9fe", "#5b21b6", "#ddd6fe"),
+            "green": ("#dcfce7", "#166534", "#bbf7d0"),
+            "orange": ("#ffedd5", "#c2410c", "#fed7aa"),
+            "red": ("#fee2e2", "#b91c1c", "#fecaca"),
+            "gray": ("#f3f4f6", "#374151", "#e5e7eb"),
+        }
+        _STATUS_PHASE = {
+            "pending": "slate", "ijp_review": "slate",
+            "ijp_approved": "indigo", "searching": "indigo", "matched": "indigo",
+            "sent_to_company": "amber", "company_review": "amber",
+            "interview_scheduled": "amber", "interview_done": "amber",
+            "accepted": "teal", "contract_sent": "teal", "contract_signed": "teal",
+            "work_permit_requested": "sky", "embassy_appointment_requested": "sky",
+            "zav_requested": "sky", "zav_info_pending": "amber", "documents_in_germany": "sky",
+            "work_permit_received": "violet", "embassy_appointment_received": "violet",
+            "zav_completed": "violet", "visa_received": "violet", "travel_dates_set": "violet",
+            "placed": "green", "arrived": "green", "completed": "green",
+            "on_hold": "orange",
+            "rejected": "red", "ijp_rejected": "red", "work_permit_rejected": "red",
+            "cancelled": "red", "withdrawn": "red",
+        }
         rows = []
         for s in students:
             name = _html.escape(str(s.get("name") or ""))
             status_label = _html.escape(str(s.get("status_label") or "—"))
+            phase = _STATUS_PHASE.get(str(s.get("status_value") or "").lower(), "gray")
+            bg, fg, bd = _PHASE_COLORS[phase]
+            status_cell = (
+                f'<span style="display:inline-block;padding:3px 10px;border-radius:9999px;'
+                f'font-size:12px;font-weight:600;background:{bg};color:{fg};border:1px solid {bd};'
+                f'white-space:nowrap;">{status_label}</span>'
+            )
             new_docs = s.get("new_docs") or []
             if new_docs:
                 docs_html = ", ".join(_html.escape(str(d)) for d in new_docs)
@@ -798,7 +834,7 @@ class EmailService:
             rows.append(
                 '<tr>'
                 f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{name}</td>'
-                f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{status_label}</td>'
+                f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{status_cell}</td>'
                 f'<td style="padding:10px 12px;border-bottom:1px solid #eef0f2;">{docs_cell}</td>'
                 '</tr>'
             )
