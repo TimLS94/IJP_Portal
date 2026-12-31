@@ -44,6 +44,30 @@ const POSITION_LABELS: Record<string, string> = {
   workandholiday: "Work & Holiday",
   general: "Stelle",
 };
+// Dokumenttyp → deutsche Bezeichnung (spiegelt DOCUMENT_TYPE_LABELS im Backend),
+// damit der Arbeitgeber sieht, WAS ein Dokument ist und nicht nur den Dateinamen.
+const DOC_TYPE_LABELS: Record<string, string> = {
+  passport: "Reisepass",
+  cv: "Lebenslauf",
+  photo: "Bewerbungsfoto",
+  enrollment_cert: "Immatrikulationsbescheinigung (Original)",
+  enrollment_trans: "Immatrikulation (Übersetzung DE/EN)",
+  ba_declaration: "Erklärung zur Immatrikulation (BA)",
+  language_cert: "Sprachzertifikat",
+  diploma: "Studienzeugnis/Abschluss",
+  school_cert: "Schulzeugnis",
+  work_reference: "Arbeitszeugnis",
+  visa: "Visum / Aufenthaltstitel",
+  cover_letter: "Anschreiben",
+  employment_contract: "Arbeitsvertrag",
+  housing_confirmation: "Wohnungsbestätigung",
+  contract_and_housing: "Arbeitsvertrag + Wohnbestätigung",
+  other: "Sonstiges",
+};
+function docTypeLabel(t: string | null): string | null {
+  if (!t) return null;
+  return DOC_TYPE_LABELS[t] || null;
+}
 function langLabel(v: string | null): string | null {
   if (!v) return null;
   if (v === "native") return "Muttersprachlich";
@@ -512,7 +536,12 @@ export default function BetriebPortalPage() {
                     className="flex items-center gap-2 flex-1 min-w-0 text-left"
                   >
                     <FileText className="h-4 w-4 text-gray-400 shrink-0" />
-                    <span className="truncate flex-1">{d.name}</span>
+                    <span className="flex flex-col min-w-0 flex-1">
+                      <span className="truncate font-medium text-gray-800">{docTypeLabel(d.type) || d.name}</span>
+                      {docTypeLabel(d.type) && (
+                        <span className="truncate text-xs text-gray-400">{d.name}</span>
+                      )}
+                    </span>
                     <Download className="h-4 w-4 text-gray-400 shrink-0" />
                   </button>
                   {d.uploaded_by_betrieb && (
