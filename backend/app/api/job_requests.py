@@ -506,7 +506,7 @@ async def list_job_requests(
     nationality: Optional[str] = Query(None, description="Nationalität (Rohwert)"),
     german_level: Optional[str] = Query(None, description="Deutschkenntnisse: none|a1|a2|b1|b2|c1|c2"),
     betrieb_id: Optional[int] = Query(None, description="Zugeteilter Arbeitgeber (CRM-Betrieb-ID); 0 = ohne Zuteilung"),
-    sort: Optional[str] = Query(None, description="Sortierung: german_asc|german_desc (Standard: Datum absteigend)"),
+    sort: Optional[str] = Query(None, description="Sortierung: german_asc|german_desc|status_asc|status_desc|ferien_* (Standard: Datum absteigend)"),
     date_from: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     date_to: Optional[str] = Query(None, description="ISO date YYYY-MM-DD"),
     skip: int = Query(0, ge=0),
@@ -597,6 +597,15 @@ async def list_job_requests(
         col = Applicant.semester_break_start if sort.startswith("ferien_start") else Applicant.semester_break_end
         # NULLS LAST: Aufträge ohne Semesterferien rutschen immer ans Ende.
         order_cols = [col.asc().nullslast() if sort.endswith("_asc") else col.desc().nullslast()]
+    elif sort in ("status_asc", "status_desc"):
+        from sqlalchemy import case
+        # Nach Pipeline-Reihenfolge (Definitionsreihenfolge des Enums), nicht alphabetisch.
+        status_rank = case(
+            {st.value: i for i, st in enumerate(JobRequestStatus)},
+            value=JobRequest.status,
+            else_=999,
+        )
+        order_cols = [status_rank.asc() if sort == "status_asc" else status_rank.desc()]
 
     if order_cols:
         requests = (

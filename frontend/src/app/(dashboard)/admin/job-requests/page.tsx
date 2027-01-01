@@ -1051,7 +1051,17 @@ export default function AdminJobRequests() {
                       </button>
                     </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Partner</th>
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Status</th>
+                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">
+                      <button
+                        type="button"
+                        onClick={() => { setSort(s => s === 'status_asc' ? 'status_desc' : s === 'status_desc' ? '' : 'status_asc'); setPage(0); }}
+                        className="inline-flex items-center gap-1 hover:text-primary-600"
+                        title="Nach Status sortieren (Pipeline-Reihenfolge)"
+                      >
+                        Status
+                        {sort === 'status_asc' ? <ArrowUp className="h-3.5 w-3.5" /> : sort === 'status_desc' ? <ArrowDown className="h-3.5 w-3.5" /> : <ArrowUpDown className="h-3.5 w-3.5 text-gray-400" />}
+                      </button>
+                    </th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Datenschutz</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Datum</th>
                     <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900">Dok.</th>
