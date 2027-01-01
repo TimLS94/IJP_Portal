@@ -128,7 +128,7 @@ JOB_REQUEST_STATUS_COLORS = {
     JobRequestStatus.COMPLETED: "gray",
     JobRequestStatus.DOCUMENTS_IN_GERMANY: "orange",
     JobRequestStatus.ZAV_REQUESTED: "blue",
-    JobRequestStatus.ZAV_INFO_PENDING: "orange",
+    JobRequestStatus.ZAV_INFO_PENDING: "green",
     JobRequestStatus.ZAV_COMPLETED: "indigo",
     JobRequestStatus.EMBASSY_APPOINTMENT_SET: "purple",
     JobRequestStatus.EMBASSY_APPOINTMENT_REQUESTED: "blue",

@@ -44,6 +44,20 @@ const POSITION_LABELS: Record<string, string> = {
   workandholiday: "Work & Holiday",
   general: "Stelle",
 };
+
+// Kandidaten werden nach Art gruppiert, damit der Arbeitgeber Saisonkräfte
+// (8 Monate) und Studenten getrennt sieht. Unbekannte Arten landen in "Weitere".
+const POS_GROUP_ORDER = ["student", "saison", "other"] as const;
+const POS_GROUP_LABELS: Record<string, string> = {
+  student: "Studenten",
+  saison: "Saisonkraft (8 Monate)",
+  other: "Weitere",
+};
+function posGroupKey(pt: string | null): string {
+  if (pt === "studentenferienjob") return "student";
+  if (pt === "saisonjob") return "saison";
+  return "other";
+}
 // Dokumenttyp → deutsche Bezeichnung (spiegelt DOCUMENT_TYPE_LABELS im Backend),
 // damit der Arbeitgeber sieht, WAS ein Dokument ist und nicht nur den Dateinamen.
 const DOC_TYPE_LABELS: Record<string, string> = {
@@ -267,6 +281,7 @@ export default function BetriebPortalPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "status", dir: 1 });
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [posTab, setPosTab] = useState(""); // "" = Alle Arten; sonst Gruppen-Key (student/saison/other)
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: (s.dir === 1 ? -1 : 1) as 1 | -1 } : { key, dir: 1 }));
   const toggleStudent = (id: number) =>
@@ -441,8 +456,19 @@ export default function BetriebPortalPage() {
     new Map(allStudents.filter((s) => s.status).map((s) => [s.status as string, s.status_label || (s.status as string)])).entries()
   ).sort((a, b) => statusRank(a[0]) - statusRank(b[0]));
 
+  // Vorhandene Arten-Gruppen (mit Anzahl) für die Tab-Leiste.
+  const groupCounts = allStudents.reduce<Record<string, number>>((acc, s) => {
+    const k = posGroupKey(s.position_type);
+    acc[k] = (acc[k] || 0) + 1;
+    return acc;
+  }, {});
+  const presentGroups = POS_GROUP_ORDER.filter((k) => groupCounts[k] > 0);
+  // Falls der aktive Tab keine Kandidaten (mehr) hat, auf "Alle" zurückfallen.
+  const activePosTab = posTab && groupCounts[posTab] > 0 ? posTab : "";
+
   const q = query.trim().toLowerCase();
   const students = allStudents
+    .filter((s) => !activePosTab || posGroupKey(s.position_type) === activePosTab)
     .filter((s) => !statusFilter || s.status === statusFilter)
     .filter((s) => !q || `${s.name} ${natLabel(s)} ${s.field_of_study || ""} ${s.profession || ""}`.toLowerCase().includes(q))
     .sort((a, b) => {
@@ -664,6 +690,34 @@ export default function BetriebPortalPage() {
             </div>
           )}
         </div>
+
+        {presentGroups.length > 1 && (
+          <div className="flex items-center gap-1 mb-4 border-b border-gray-200 overflow-x-auto">
+            <button
+              onClick={() => setPosTab("")}
+              className={`px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition ${
+                activePosTab === ""
+                  ? "border-primary-600 text-primary-700"
+                  : "border-transparent text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              Alle <span className="text-xs text-gray-400">({allStudents.length})</span>
+            </button>
+            {presentGroups.map((k) => (
+              <button
+                key={k}
+                onClick={() => setPosTab(k)}
+                className={`px-4 py-2 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition ${
+                  activePosTab === k
+                    ? "border-primary-600 text-primary-700"
+                    : "border-transparent text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                {POS_GROUP_LABELS[k]} <span className="text-xs text-gray-400">({groupCounts[k]})</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {allStudents.length === 0 ? (
           <div className="bg-white rounded-xl border p-8 text-center text-gray-500">
